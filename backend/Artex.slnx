@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Artex.Api.Tests/Artex.Api.Tests.csproj" />
+  <Project Path="Artex.Api/Artex.Api.csproj" />
+</Solution>
