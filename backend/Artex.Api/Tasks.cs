@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using System.Security.Claims;
+using System.Text.Json;
 using Artex.Api.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,8 @@ public record TaskView(
     public required Page<TaskRef> Children { get; init; }
 }
 
+public record HistoryView(Guid Id, UserRef User, DateTime Time, string Action, JsonElement? OldValue, JsonElement NewValue);
+
 static class Tasks
 {
     // A field that the project has switched off is not sent.
@@ -84,14 +87,14 @@ static class Tasks
             };
             Apply(input, task);
             db.Add(task);
-            await db.SaveChangesAsync(cancel);
+            await db.SaveWithHistory(user.Id(), cancel);
             return TypedResults.Created($"/tasks/{task.Id}", await Find(db, task.Id, new(), cancel));
         });
 
         api.MapGet("/tasks/{id:guid}", async Task<Results<Ok<TaskView>, NotFound>> (Guid id, [AsParameters] PageQuery childrenPage, ArtexDbContext db, CancellationToken cancel) =>
             await Find(db, id, childrenPage, cancel) is { } task ? TypedResults.Ok(task) : TypedResults.NotFound());
 
-        api.MapPatch("/tasks/{id:guid}", async Task<Results<Ok<TaskView>, NotFound, ValidationProblem>> (Guid id, TaskEdit input, ArtexDbContext db, CancellationToken cancel) =>
+        api.MapPatch("/tasks/{id:guid}", async Task<Results<Ok<TaskView>, NotFound, ValidationProblem>> (Guid id, TaskEdit input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancel);
             if (await LockProject(db, id, cancel) is not { } project) return TypedResults.NotFound();
@@ -99,10 +102,17 @@ static class Tasks
             if (await Problems(db, input, project, id, cancel) is { } problems) return problems;
             task.Title = input.Title ?? task.Title;
             Apply(input, task);
-            await db.SaveChangesAsync(cancel);
+            await db.SaveWithHistory(user.Id(), cancel);
             await transaction.CommitAsync(cancel);
             return TypedResults.Ok(await Find(db, id, new(), cancel));
         });
+
+        api.MapGet("/tasks/{id:guid}/history", async Task<Results<Ok<Page<HistoryView>>, NotFound>> (Guid id, [AsParameters] PageQuery page, ArtexDbContext db, CancellationToken cancel) =>
+            await db.Tasks.AnyAsync(t => t.Id == id, cancel)
+                ? TypedResults.Ok(await db.History.Where(h => h.ItemId == id).OrderByDescending(h => h.Time).ThenBy(h => h.Id)
+                    .Select(h => new HistoryView(h.Id, new(h.User!.ArkosUserId, h.User.DisplayName), h.Time, h.Action, h.OldValue, h.NewValue))
+                    .ToPage(page, cancel))
+                : TypedResults.NotFound());
     }
 
     static async Task<TaskView?> Find(ArtexDbContext db, Guid id, PageQuery childrenPage, CancellationToken cancel) =>
@@ -110,7 +120,8 @@ static class Tasks
             ? task with { Children = await db.Tasks.Where(t => t.ParentId == id).OrderBy(t => t.Id).Select(t => new TaskRef(t.Id, t.Title)).ToPage(childrenPage, cancel) }
             : null;
 
-    // Edits in one project wait for each other: two moves at once could otherwise put two tasks under each other.
+    // Edits in one project wait for each other: two moves at once could otherwise put two tasks under each other,
+    // and two edits at once could save a wrong old value in the history.
     // New tasks do not wait, because this lock lets rows that point to the project in.
     static Task<Project?> LockProject(ArtexDbContext db, Guid taskId, CancellationToken cancel) =>
         db.Projects.FromSql($"""
