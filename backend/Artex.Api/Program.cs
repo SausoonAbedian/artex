@@ -48,6 +48,9 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 builder.Services.AddOpenApi();
 builder.Services.AddValidation();
 
+builder.Services.AddScoped<JobQueue>();
+builder.Services.AddHostedService<JobWorker>();
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
@@ -86,6 +89,7 @@ var api = app.MapGroup("").AddEndpointFilter(CurrentUser.Save);
 api.MapProjects();
 api.MapTasks();
 api.MapDocuments();
+api.MapJobs();
 api.MapTaskLinks();
 api.MapTimeEntries();
 

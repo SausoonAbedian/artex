@@ -12,10 +12,10 @@ public class DocumentTests(ArtexApp app)
     static readonly byte[] Pdf = [.. "%PDF-1.4\n"u8, .. new byte[5000]];
     static readonly byte[] Docx = [.. "PK\u0003\u0004"u8, .. new byte[5000]];
 
-    static Task<HttpResponseMessage> Upload(HttpClient client, string url, string fileName, byte[] file) =>
+    internal static Task<HttpResponseMessage> Upload(HttpClient client, string url, string fileName, byte[] file) =>
         client.PostAsync(url, new MultipartFormDataContent { { new ByteArrayContent(file), "file", fileName } });
 
-    static async Task<Guid> NewProject(HttpClient client) => (await client.PostAsJsonAsync("/projects", new { name = "Shop" }).Read()).Id();
+    internal static async Task<Guid> NewProject(HttpClient client) => (await client.PostAsJsonAsync("/projects", new { name = "Shop" }).Read()).Id();
 
     [Fact]
     public async Task Uploaded_file_is_listed_and_comes_back_unchanged()

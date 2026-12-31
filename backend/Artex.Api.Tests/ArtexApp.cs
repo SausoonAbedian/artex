@@ -1,11 +1,14 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Artex.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Testcontainers.Azurite;
 using Testcontainers.PostgreSql;
 
@@ -23,7 +26,17 @@ public class ArtexApp : WebApplicationFactory<Program>, IAsyncLifetime
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.UseEnvironment("Development")
             .UseSetting("ConnectionStrings:Artex", database.GetConnectionString())
-            .UseSetting("ConnectionStrings:Blobs", blobs.GetConnectionString());
+            .UseSetting("ConnectionStrings:Blobs", blobs.GetConnectionString())
+            // The tests run the jobs themselves, one by one.
+            .ConfigureTestServices(services =>
+            {
+                services.Remove(services.Single(s => s.ImplementationType == typeof(JobWorker)));
+                services.AddSingleton<JobWorker>();
+            });
+
+    // Every test app starts the job worker. Without this it would take jobs from the developer's own database.
+    [ModuleInitializer]
+    internal static void HideUserSecrets() => Environment.SetEnvironmentVariable("ConnectionStrings__Artex", "");
 
     public async Task InitializeAsync()
     {

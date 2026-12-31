@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-public record DocumentVersionView(Guid Id, int Number, string FileName, DocumentType FileType, UserRef UploadedBy, DateTime UploadedAt);
+public record DocumentVersionView(Guid Id, int Number, string FileName, DocumentType FileType, UserRef UploadedBy, DateTime UploadedAt, Guid? JobId);
 
 public record DocumentView(Guid Id, string Name, IEnumerable<DocumentVersionView> Versions);
 
@@ -16,7 +16,8 @@ static class DocumentEndpoints
     static readonly Expression<Func<Document, DocumentView>> View = d => new(
         d.Id, d.Name,
         d.Versions.OrderByDescending(v => v.Number).Select(v => new DocumentVersionView(
-            v.Id, v.Number, v.FileName, v.FileType, new(v.UploadedBy!.ArkosUserId, v.UploadedBy.DisplayName), v.UploadedAt)));
+            v.Id, v.Number, v.FileName, v.FileType, new(v.UploadedBy!.ArkosUserId, v.UploadedBy.DisplayName), v.UploadedAt,
+            v.Jobs.OrderByDescending(j => j.Id).Select(j => (Guid?)j.Id).FirstOrDefault())));
 
     public static void MapDocuments(this IEndpointRouteBuilder api)
     {
@@ -81,6 +82,7 @@ static class DocumentEndpoints
             FileType = type,
             UploadedById = user.Id(),
             UploadedAt = DateTime.UtcNow,
+            Jobs = [new() { CreatedById = user.Id(), CreatedAt = DateTime.UtcNow }],
         };
         await using var content = file.OpenReadStream();
         await Blob(blobs, version.Id).UploadAsync(content, cancel);
@@ -90,7 +92,7 @@ static class DocumentEndpoints
     static async Task<Created<DocumentView>> Created(ArtexDbContext db, Guid id, Guid versionId, CancellationToken cancel) =>
         TypedResults.Created($"/document-versions/{versionId}/file", await db.Documents.Where(d => d.Id == id).Select(View).SingleAsync(cancel));
 
-    static BlobClient Blob(BlobContainerClient blobs, Guid versionId) => blobs.GetBlobClient(versionId.ToString());
+    public static BlobClient Blob(BlobContainerClient blobs, Guid versionId) => blobs.GetBlobClient(versionId.ToString());
 
     // Some clients send a whole path. Not Path.GetFileName: on Linux it keeps the folders of a Windows path.
     static string NameOf(IFormFile file) => file.FileName[(file.FileName.LastIndexOfAny(['/', '\\']) + 1)..];

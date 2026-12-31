@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231070954_AddDocuments";
+    public override string LastMigrationId => "20261231071756_AddAiJobs";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -176,6 +176,47 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ItemId", "Time");
 
                 b.ToTable("History");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.Job", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedById")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DocumentVersionId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Error")
+                    .HasColumnType("text");
+
+                b.Property<DateTime?>("FinishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Status")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Tries")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CreatedById");
+
+                b.HasIndex("DocumentVersionId");
+
+                b.HasIndex("Status");
+
+                b.ToTable("AiJobs");
             });
 
         modelBuilder.Entity("Artex.Api.Data.Project", b =>
@@ -413,6 +454,25 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("User");
             });
 
+        modelBuilder.Entity("Artex.Api.Data.Job", b =>
+            {
+                b.HasOne("Artex.Api.Data.User", "CreatedBy")
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.DocumentVersion", "DocumentVersion")
+                    .WithMany("Jobs")
+                    .HasForeignKey("DocumentVersionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("CreatedBy");
+
+                b.Navigation("DocumentVersion");
+            });
+
         modelBuilder.Entity("Artex.Api.Data.Project", b =>
             {
                 b.HasOne("Artex.Api.Data.User", "CreatedBy")
@@ -505,6 +565,11 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Artex.Api.Data.Document", b =>
             {
                 b.Navigation("Versions");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DocumentVersion", b =>
+            {
+                b.Navigation("Jobs");
             });
 #pragma warning restore 612, 618
     }
