@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace Artex.Api.Documents;
 
+// Saved as numbers: add a new value only at the end.
+[JsonConverter(typeof(JsonStringEnumConverter<DocumentType>))]
 public enum DocumentType { Docx, Pdf }
 
 /// <summary>The file cannot be converted. The message is safe to show and to log: it never quotes the document.</summary>

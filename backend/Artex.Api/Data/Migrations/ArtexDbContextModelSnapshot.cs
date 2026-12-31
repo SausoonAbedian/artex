@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231070434_AddTimeEntries";
+    public override string LastMigrationId => "20261231070954_AddDocuments";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -83,6 +83,61 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                         Job = "Drafting",
                         ModelId = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e02")
                     });
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.Document", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ProjectId");
+
+                b.ToTable("Documents");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DocumentVersion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DocumentId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("FileType")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Number")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("UploadedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UploadedById")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UploadedById");
+
+                b.HasIndex("DocumentId", "Number")
+                    .IsUnique();
+
+                b.ToTable("DocumentVersions");
             });
 
         modelBuilder.Entity("Artex.Api.Data.HistoryRow", b =>
@@ -317,6 +372,36 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Artex.Api.Data.Document", b =>
+            {
+                b.HasOne("Artex.Api.Data.Project", "Project")
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Project");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DocumentVersion", b =>
+            {
+                b.HasOne("Artex.Api.Data.Document", "Document")
+                    .WithMany("Versions")
+                    .HasForeignKey("DocumentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.User", "UploadedBy")
+                    .WithMany()
+                    .HasForeignKey("UploadedById")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Document");
+
+                b.Navigation("UploadedBy");
+            });
+
         modelBuilder.Entity("Artex.Api.Data.HistoryRow", b =>
             {
                 b.HasOne("Artex.Api.Data.User", "User")
@@ -415,6 +500,11 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Task");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.Document", b =>
+            {
+                b.Navigation("Versions");
             });
 #pragma warning restore 612, 618
     }
