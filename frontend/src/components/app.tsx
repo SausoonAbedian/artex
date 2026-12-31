@@ -16,8 +16,9 @@ export function App({ children }: { children: ReactNode }) {
     <>
       <header className="flex flex-wrap items-center gap-4 border-b border-gray-300 px-6 py-3">
         <strong>Artex</strong>
-        <nav>
+        <nav className="flex gap-4">
           <Link href="/">Projects</Link>
+          <Link href="/ai-settings">AI settings</Link>
         </nav>
         <span className="ml-auto">{session.user.name}</span>
         <button type="button" onClick={() => setSession(null)}>
