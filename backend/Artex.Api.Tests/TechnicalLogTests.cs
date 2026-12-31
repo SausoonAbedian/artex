@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -57,7 +58,10 @@ public class TechnicalLogTests
             string body;
             await using (var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host => host
                 .UseEnvironment(environment)
-                .ConfigureTestServices(services => services.AddSingleton<IStartupFilter, TestEndpoints>())))
+                .ConfigureTestServices(services => services
+                    .AddSingleton<IStartupFilter, TestEndpoints>()
+                    // The test addresses need no token; LoginTests cover that the app asks for one.
+                    .Configure<AuthorizationOptions>(options => options.FallbackPolicy = null))))
             {
                 var client = factory.CreateClient();
                 client.DefaultRequestHeaders.Add("Authorization", "Bearer header-secret");
