@@ -55,6 +55,7 @@ public record TaskView(
     UserRef CreatedBy, DateTime CreatedAt)
 {
     public required Page<TaskRef> Children { get; init; }
+    public required Page<LinkView> Links { get; init; }
 }
 
 public record HistoryView(Guid Id, UserRef User, DateTime Time, string Action, JsonElement? OldValue, JsonElement NewValue);
@@ -69,7 +70,7 @@ static class Tasks
         t.Project.DeadlineOn ? t.Deadline : null,
         t.Project.PriorityOn ? t.Priority : null,
         t.Project.DifficultyOn ? t.Difficulty : null,
-        new(t.CreatedBy!.ArkosUserId, t.CreatedBy.DisplayName), t.CreatedAt) { Children = null! }; // Find adds the children.
+        new(t.CreatedBy!.ArkosUserId, t.CreatedBy.DisplayName), t.CreatedAt) { Children = null!, Links = null! }; // Find adds these two.
 
     public static void MapTasks(this IEndpointRouteBuilder api)
     {
@@ -91,8 +92,8 @@ static class Tasks
             return TypedResults.Created($"/tasks/{task.Id}", await Find(db, task.Id, new(), cancel));
         });
 
-        api.MapGet("/tasks/{id:guid}", async Task<Results<Ok<TaskView>, NotFound>> (Guid id, [AsParameters] PageQuery childrenPage, ArtexDbContext db, CancellationToken cancel) =>
-            await Find(db, id, childrenPage, cancel) is { } task ? TypedResults.Ok(task) : TypedResults.NotFound());
+        api.MapGet("/tasks/{id:guid}", async Task<Results<Ok<TaskView>, NotFound>> (Guid id, [AsParameters] PageQuery page, ArtexDbContext db, CancellationToken cancel) =>
+            await Find(db, id, page, cancel) is { } task ? TypedResults.Ok(task) : TypedResults.NotFound());
 
         api.MapPatch("/tasks/{id:guid}", async Task<Results<Ok<TaskView>, NotFound, ValidationProblem>> (Guid id, TaskEdit input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
@@ -115,15 +116,22 @@ static class Tasks
                 : TypedResults.NotFound());
     }
 
-    static async Task<TaskView?> Find(ArtexDbContext db, Guid id, PageQuery childrenPage, CancellationToken cancel) =>
+    // The page counts for the children and for the links.
+    static async Task<TaskView?> Find(ArtexDbContext db, Guid id, PageQuery page, CancellationToken cancel) =>
         await db.Tasks.Where(t => t.Id == id).Select(View).SingleOrDefaultAsync(cancel) is { } task
-            ? task with { Children = await db.Tasks.Where(t => t.ParentId == id).OrderBy(t => t.Id).Select(t => new TaskRef(t.Id, t.Title)).ToPage(childrenPage, cancel) }
+            ? task with
+            {
+                Children = await db.Tasks.Where(t => t.ParentId == id).OrderBy(t => t.Id).Select(t => new TaskRef(t.Id, t.Title)).ToPage(page, cancel),
+                Links = await db.TaskLinks.Where(l => l.FromTaskId == id || l.ToTaskId == id).OrderBy(l => l.Id)
+                    .Select(l => new LinkView(l.Id, l.SideOf(id), l.FromTaskId == id ? new(l.ToTask!.Id, l.ToTask.Title) : new(l.FromTask!.Id, l.FromTask.Title)))
+                    .ToPage(page, cancel),
+            }
             : null;
 
     // Edits in one project wait for each other: two moves at once could otherwise put two tasks under each other,
     // and two edits at once could save a wrong old value in the history.
     // New tasks do not wait, because this lock lets rows that point to the project in.
-    static Task<Project?> LockProject(ArtexDbContext db, Guid taskId, CancellationToken cancel) =>
+    public static Task<Project?> LockProject(ArtexDbContext db, Guid taskId, CancellationToken cancel) =>
         db.Projects.FromSql($"""
             SELECT p.* FROM "Projects" p JOIN "Tasks" t ON t."ProjectId" = p."Id"
             WHERE t."Id" = {taskId} FOR NO KEY UPDATE OF p
