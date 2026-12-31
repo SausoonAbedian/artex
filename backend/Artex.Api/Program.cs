@@ -69,6 +69,8 @@ app.MapGet("/", () => "Hello World!").AllowAnonymous();
 app.MapAiEndpoints();
 if (devKey is not null) app.MapDevLogin(devKey);
 
-app.MapGroup("").AddEndpointFilter(CurrentUser.Save).MapProjects();
+var api = app.MapGroup("").AddEndpointFilter(CurrentUser.Save);
+api.MapProjects();
+api.MapTasks();
 
 app.Run();

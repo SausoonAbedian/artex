@@ -16,7 +16,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231064223_AddProjects";
+    public override string LastMigrationId => "20261231064345_AddTasks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -125,6 +125,55 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Projects");
             });
 
+        modelBuilder.Entity("Artex.Api.Data.TaskItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("AssignedToId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedById")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("Deadline")
+                    .HasColumnType("date");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int?>("Difficulty")
+                    .HasColumnType("integer");
+
+                b.Property<decimal?>("EstimateHours")
+                    .HasColumnType("numeric");
+
+                b.Property<int?>("Priority")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AssignedToId");
+
+                b.HasIndex("CreatedById");
+
+                b.HasIndex("ProjectId");
+
+                b.ToTable("Tasks");
+            });
+
         modelBuilder.Entity("Artex.Api.Data.User", b =>
             {
                 b.Property<Guid>("ArkosUserId")
@@ -157,6 +206,32 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("CreatedBy");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.TaskItem", b =>
+            {
+                b.HasOne("Artex.Api.Data.User", "AssignedTo")
+                    .WithMany()
+                    .HasForeignKey("AssignedToId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Artex.Api.Data.User", "CreatedBy")
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.Project", "Project")
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("AssignedTo");
+
+                b.Navigation("CreatedBy");
+
+                b.Navigation("Project");
             });
 #pragma warning restore 612, 618
     }
