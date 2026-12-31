@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using Anthropic;
 using Artex.Api.Data;
 using Artex.Api.Documents;
 using Azure.Storage.Blobs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 using Npgsql;
 using Scalar.AspNetCore;
 
@@ -48,6 +50,13 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 builder.Services.AddOpenApi();
 builder.Services.AddValidation();
 
+// Without a key Artex still runs; only the AI jobs fail, and they say why.
+if (builder.Configuration["Anthropic:ApiKey"] is { Length: > 0 } anthropicKey)
+{
+    // The client must not try again by itself: each try can cost money, and nobody would see it.
+    builder.Services.AddSingleton(_ => new AnthropicClient { ApiKey = anthropicKey, MaxRetries = 0 }.AsIChatClient());
+}
+builder.Services.AddScoped<Ai>();
 builder.Services.AddScoped<JobQueue>();
 builder.Services.AddHostedService<JobWorker>();
 

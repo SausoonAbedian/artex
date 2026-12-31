@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Testcontainers.Azurite;
@@ -23,6 +24,8 @@ public class ArtexApp : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly PostgreSqlContainer database = new PostgreSqlBuilder("postgres:17-alpine").Build();
     private readonly AzuriteContainer blobs = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:3.38.0").Build();
 
+    public FakeAi Ai { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.UseEnvironment("Development")
             .UseSetting("ConnectionStrings:Artex", database.GetConnectionString())
@@ -32,11 +35,16 @@ public class ArtexApp : WebApplicationFactory<Program>, IAsyncLifetime
             {
                 services.Remove(services.Single(s => s.ImplementationType == typeof(JobWorker)));
                 services.AddSingleton<JobWorker>();
+                services.AddSingleton<IChatClient>(Ai);
             });
 
-    // Every test app starts the job worker. Without this it would take jobs from the developer's own database.
+    // Every test app starts the job worker. Without this it would take jobs from the developer's own database and pay for them with the developer's key.
     [ModuleInitializer]
-    internal static void HideUserSecrets() => Environment.SetEnvironmentVariable("ConnectionStrings__Artex", "");
+    internal static void HideUserSecrets()
+    {
+        Environment.SetEnvironmentVariable("ConnectionStrings__Artex", "");
+        Environment.SetEnvironmentVariable("Anthropic__ApiKey", "");
+    }
 
     public async Task InitializeAsync()
     {
