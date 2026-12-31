@@ -1,3 +1,4 @@
+using Anthropic.Exceptions;
 using Artex.Api.Data;
 using Artex.Api.Documents;
 using Azure.Storage.Blobs;
@@ -46,7 +47,12 @@ public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : Ba
         }
         catch (Exception e)
         {
-            error = stop.IsCancellationRequested ? Interrupted : e is DocumentTextException or JobException ? e.Message : "Something went wrong while Artex worked on this document.";
+            error = stop.IsCancellationRequested ? Interrupted : e switch
+            {
+                DocumentTextException or JobException => e.Message,
+                AnthropicException => "The AI service could not be reached or refused the call.",
+                _ => "Something went wrong while Artex worked on this document.",
+            };
             // Not the message: it could quote the document.
             log.LogWarning("AI job {JobId} failed: {Error}\n{StackTrace}", job.Id, e.GetType().Name, e.StackTrace);
         }
@@ -57,10 +63,16 @@ public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : Ba
 
     static async Task Run(IServiceProvider services, Job job, CancellationToken cancel)
     {
-        var version = await services.GetRequiredService<ArtexDbContext>().DocumentVersions.SingleOrDefaultAsync(v => v.Id == job.DocumentVersionId, cancel)
+        var db = services.GetRequiredService<ArtexDbContext>();
+        var version = await db.DocumentVersions.SingleOrDefaultAsync(v => v.Id == job.DocumentVersionId, cancel)
             ?? throw new JobException("The project was deleted.");
         await using var file = await DocumentEndpoints.Blob(services.GetRequiredService<BlobContainerClient>(), version.Id).OpenReadAsync(cancellationToken: cancel);
-        // The AI steps go here (#27, #28). Until then a job only finds out whether the file can be read.
-        await DocumentText.ExtractAsync(file, version.FileType, cancel);
+        var text = await DocumentText.ExtractAsync(file, version.FileType, cancel);
+        if (text.Length > Ai.MaxCharacters) throw new JobException($"The document is too long for the AI: it has more than {Ai.MaxCharacters} characters of text.");
+        if (job.HasRequirements is null)
+        {
+            job.HasRequirements = await services.GetRequiredService<Ai>().HasRequirements(text, cancel);
+            await db.AiJobs.Where(j => j.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(j => j.HasRequirements, job.HasRequirements), CancellationToken.None);
+        }
     }
 }
