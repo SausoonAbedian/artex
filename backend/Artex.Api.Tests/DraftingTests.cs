@@ -126,7 +126,7 @@ public class DraftingTests(ArtexApp app) : JobTestBase(app)
         var client = await App.SignIn();
         var (project, job) = await Upload(client, TwoLines, """{"name":"Shop","estimateOn":true,"deadlineOn":true,"priorityOn":true}""");
 
-        await Worker.RunNext(default);
+        await RunAll();
 
         var (status, error, _) = await State(client, job);
         Assert.Equal("Failed", status);

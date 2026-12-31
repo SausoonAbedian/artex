@@ -16,6 +16,8 @@ public class Job
     // For the user to read, so it never quotes the document or the AI.
     public string? Error { get; set; }
     public int Tries { get; set; }
+    // Set while a job waits for its next try.
+    public DateTime? NextTryAt { get; set; }
     // The answer of the requirements check. Kept, so that another try does not pay for it again.
     public bool? HasRequirements { get; set; }
     public required Guid CreatedById { get; set; }

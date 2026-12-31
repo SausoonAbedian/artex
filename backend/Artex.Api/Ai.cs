@@ -55,7 +55,7 @@ public class Ai(ArtexDbContext db, ILogger<Ai> log, IChatClient? client = null)
             """, Object(new() { ["tasks"] = new { type = "array", items = Object(task) } }), new { document }, cancel);
     }
 
-    public static JobException Unusable(string why) => new($"The AI gave no usable answer: {why}.");
+    public static JobException Unusable(string why) => new($"The AI gave no usable answer: {why}.", tryAgain: true);
 
     static object Object(Dictionary<string, object> properties) => new { type = "object", properties, required = properties.Keys, additionalProperties = false };
     static object OrNull(object schema, string description) => new { anyOf = new[] { schema, new { type = "null" } }, description };

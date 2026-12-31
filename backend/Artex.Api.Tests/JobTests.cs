@@ -29,6 +29,13 @@ public abstract class JobTestBase(ArtexApp app) : IAsyncLifetime
         return (project, document.GetProperty("versions")[0].GetProperty("jobId").GetGuid());
     }
 
+    // Runs everything, without the wait between two tries.
+    protected async Task RunAll()
+    {
+        do await app.Query(db => db.AiJobs.IgnoreQueryFilters().ExecuteUpdateAsync(s => s.SetProperty(j => j.NextTryAt, (DateTime?)null)));
+        while (await Worker.RunNext(default));
+    }
+
     protected static async Task<(string? Status, string? Error, int Tries)> State(HttpClient client, Guid job)
     {
         var view = await client.GetAsync($"/jobs/{job}").Read();

@@ -5,12 +5,17 @@ using Azure.Storage.Blobs;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>The job cannot be done. The message is for the user and safe to log: it never quotes the document or the AI.</summary>
-public class JobException(string message) : Exception(message);
+public class JobException(string message, bool tryAgain = false) : Exception(message)
+{
+    public bool TryAgain => tryAgain;
+}
 
 // shortcut: one job at a time in each copy of the API; start more loops when jobs wait too long.
 public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : BackgroundService
 {
     public static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(20);
+    // The wait before the second and the third try.
+    static readonly TimeSpan[] Waits = [TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1)];
     public const string Interrupted = "Artex was restarted while it worked on this document.";
 
     protected override async Task ExecuteAsync(CancellationToken stop)
@@ -53,9 +58,11 @@ public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : Ba
                 _ => "Something went wrong while Artex worked on this document.",
             };
             // Not the exception's own message: it could quote the document.
-            log.LogWarning("AI job {JobId} failed: {Error} {Type}\n{StackTrace}", job.Id, error, e.GetType().Name, e.StackTrace);
+            log.LogWarning("AI job {JobId} failed on try {Try}: {Error} {Type}\n{StackTrace}", job.Id, job.Tries, error, e.GetType().Name, e.StackTrace);
+            // The same file or a missing key fails the same way each time. A restart must not pay for the call again by itself.
+            var again = job.Tries <= Waits.Length && !stop.IsCancellationRequested && e is not (DocumentTextException or JobException { TryAgain: false });
             // Also when the app is stopping: a job left as running would look alive.
-            await queue.Finish(job, error, CancellationToken.None);
+            await (again ? queue.TryLater(job, Waits[job.Tries - 1], CancellationToken.None) : queue.Finish(job, error, CancellationToken.None));
         }
         return true;
     }
