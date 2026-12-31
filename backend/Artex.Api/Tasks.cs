@@ -75,6 +75,8 @@ public class Supersede
 
 public record TaskRef(Guid Id, string Title);
 
+public record SourceView(Guid DocumentVersionId, string DocumentName, int Version, int Line);
+
 public record TaskView(
     Guid Id, Guid ProjectId, Guid? ParentId, string Title, string Description, UserRef? AssignedTo,
     TaskItemStatus Status, string? CancelReason, bool Accepted, string? SupersededReason, TaskRef? SupersededBy,
@@ -83,6 +85,7 @@ public record TaskView(
 {
     public required Page<TaskRef> Children { get; init; }
     public required Page<LinkView> Links { get; init; }
+    public required Page<SourceView> Sources { get; init; }
 }
 
 // A task in a list: without the description, which can be long.
@@ -111,7 +114,7 @@ static class Tasks
         t.Project.PriorityOn ? t.Priority : null,
         t.Project.DifficultyOn ? t.Difficulty : null,
         new(t.CreatedBy!.ArkosUserId, t.CreatedBy.DisplayName), t.CreatedAt,
-        t.Project.TimeSpentOn ? 0 : null) { Children = null!, Links = null! }; // Find adds these two and the hours.
+        t.Project.TimeSpentOn ? 0 : null) { Children = null!, Links = null!, Sources = null! }; // Find adds these three and the hours.
 
     static readonly Expression<Func<TaskItem, TaskRow>> Row = t => new(
         t.Id, t.ParentId, t.Title,
@@ -239,7 +242,7 @@ static class Tasks
         return TypedResults.Ok(await Find(db, id, new(), cancel));
     }
 
-    // The page counts for the children and for the links.
+    // The page counts for the children, for the links and for the sources.
     static async Task<TaskView?> Find(ArtexDbContext db, Guid id, PageQuery page, CancellationToken cancel) =>
         await db.Tasks.Where(t => t.Id == id).Select(View).SingleOrDefaultAsync(cancel) is { } task
             ? task with
@@ -248,6 +251,8 @@ static class Tasks
                 Links = await db.TaskLinks.Where(l => l.FromTaskId == id || l.ToTaskId == id).OrderBy(l => l.Id)
                     .Select(l => new LinkView(l.Id, l.SideOf(id), l.FromTaskId == id ? new(l.ToTask!.Id, l.ToTask.Title) : new(l.FromTask!.Id, l.FromTask.Title)))
                     .ToPage(page, cancel),
+                Sources = await db.TaskSources.Where(s => s.TaskId == id).OrderBy(s => s.DocumentVersionId).ThenBy(s => s.Line)
+                    .Select(s => new SourceView(s.DocumentVersionId, s.DocumentVersion!.Document!.Name, s.DocumentVersion.Number, s.Line)).ToPage(page, cancel),
                 TotalHours = task.TotalHours is null ? null : await TotalHours(db, id, cancel),
             }
             : null;

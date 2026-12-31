@@ -42,6 +42,12 @@ static class Jobs
         api.MapPost("/jobs/{id:guid}/retry", async Task<Results<Ok<JobView>, NotFound, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+            // First the drafts, as when they are approved: nothing may work on them after that.
+            if (await db.AiJobs.Where(j => j.Id == id).Select(j => (Guid?)j.DocumentVersion!.DraftBatch!.Id).SingleOrDefaultAsync(cancel) is { } batchId)
+            {
+                await Drafts.LockProject(db, batchId, cancel);
+                if (await Drafts.IsApproved(db, batchId, cancel)) return Drafts.Approved();
+            }
             // A second click waits here and then finds the job no longer failed.
             var job = await db.AiJobs.FromSql($"""SELECT * FROM "AiJobs" WHERE "Id" = {id} FOR NO KEY UPDATE""").SingleOrDefaultAsync(cancel);
             if (job is null) return TypedResults.NotFound();

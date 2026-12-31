@@ -20,6 +20,10 @@ public class DraftBatch
     public required DateTime CreatedAt { get; set; }
     // False while the check is still to come, and when it failed: then a draft without a mark says nothing.
     public bool DuplicatesChecked { get; set; }
+    // Both are empty while the batch is in review. After that, its drafts never change again.
+    public Guid? ApprovedById { get; set; }
+    public User? ApprovedBy { get; set; }
+    public DateTime? ApprovedAt { get; set; }
     public List<DraftTask> Tasks { get; set; } = [];
 }
 

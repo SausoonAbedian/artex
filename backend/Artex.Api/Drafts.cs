@@ -27,7 +27,7 @@ public class Redo
     public required string Note { get; init; }
 }
 
-public record BatchRow(Guid Id, Guid ProjectId, Guid DocumentVersionId, DateTime CreatedAt, bool DuplicatesChecked);
+public record BatchRow(Guid Id, Guid ProjectId, Guid DocumentVersionId, DateTime CreatedAt, bool DuplicatesChecked, UserRef? ApprovedBy, DateTime? ApprovedAt);
 
 public record BatchView : BatchRow
 {
@@ -45,7 +45,8 @@ public record DraftView(
 
 static class Drafts
 {
-    static readonly Expression<Func<DraftBatch, BatchRow>> Row = b => new(b.Id, b.ProjectId, b.DocumentVersionId, b.CreatedAt, b.DuplicatesChecked);
+    static readonly Expression<Func<DraftBatch, BatchRow>> Row = b => new(b.Id, b.ProjectId, b.DocumentVersionId, b.CreatedAt, b.DuplicatesChecked,
+        b.ApprovedBy == null ? null : new(b.ApprovedBy.ArkosUserId, b.ApprovedBy.DisplayName), b.ApprovedAt);
 
     public static void MapDrafts(this IEndpointRouteBuilder api)
     {
@@ -61,10 +62,11 @@ static class Drafts
                 ? TypedResults.Ok(new BatchView(batch) { Drafts = await View(db, db.DraftTasks.Where(t => t.BatchId == id).OrderBy(t => t.SourceLine).ThenBy(t => t.Id)).ToPage(page, cancel) })
                 : TypedResults.NotFound());
 
-        api.MapPost("/batches/{id:guid}/drafts", async Task<Results<Created<DraftView>, NotFound, ValidationProblem>> (Guid id, NewDraft input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
+        api.MapPost("/batches/{id:guid}/drafts", async Task<Results<Created<DraftView>, NotFound, ValidationProblem, ProblemHttpResult>> (Guid id, NewDraft input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancel);
             if (await LockProject(db, id, cancel) is not { } project) return TypedResults.NotFound();
+            if (await IsApproved(db, id, cancel)) return Approved();
             var draft = new DraftTask { BatchId = id, Title = input.Title, Description = "" };
             if (await Problems(db, input, project, draft, cancel) is { } problems) return problems;
             Apply(input, draft);
@@ -72,12 +74,13 @@ static class Drafts
             await db.SaveWithHistory(user.Id(), cancel);
             await transaction.CommitAsync(cancel);
             return TypedResults.Created($"/drafts/{draft.Id}", await Find(db, draft.Id, cancel));
-        });
+        }).ProducesProblem(409);
 
-        api.MapPatch("/drafts/{id:guid}", async Task<Results<Ok<DraftView>, NotFound, ValidationProblem>> (Guid id, DraftEdit input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
+        api.MapPatch("/drafts/{id:guid}", async Task<Results<Ok<DraftView>, NotFound, ValidationProblem, ProblemHttpResult>> (Guid id, DraftEdit input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancel);
             if (await LockDraft(db, id, cancel) is not { } draft) return TypedResults.NotFound();
+            if (draft.Batch!.ApprovedAt is not null) return Approved();
             if (await Problems(db, input, draft.Batch!.Project!, draft, cancel) is { } problems) return problems;
             if (input.Has(nameof(input.DuplicateChoice)))
             {
@@ -92,32 +95,57 @@ static class Drafts
             await db.SaveWithHistory(user.Id(), cancel);
             await transaction.CommitAsync(cancel);
             return TypedResults.Ok(await Find(db, id, cancel));
-        });
+        }).ProducesProblem(409);
 
-        api.MapDelete("/drafts/{id:guid}", async Task<Results<NoContent, NotFound>> (Guid id, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
+        api.MapDelete("/drafts/{id:guid}", async Task<Results<NoContent, NotFound, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancel);
             if (await LockDraft(db, id, cancel) is not { } draft) return TypedResults.NotFound();
+            if (draft.Batch!.ApprovedAt is not null) return Approved();
             draft.DeletedAt = DateTime.UtcNow;
             // Only this draft goes: what is under it moves one level up.
             foreach (var child in await db.DraftTasks.Where(t => t.ParentId == id).ToListAsync(cancel)) child.ParentId = draft.ParentId;
             await db.SaveWithHistory(user.Id(), cancel);
             await transaction.CommitAsync(cancel);
             return TypedResults.NoContent();
-        });
+        }).ProducesProblem(409);
 
         // The AI redoes this draft and everything under it. The drafts change when the job is done.
         api.MapPost("/drafts/{id:guid}/redo", async Task<Results<Created<JobView>, NotFound, ValidationProblem, ProblemHttpResult>> (Guid id, Redo input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancel);
             if (await LockDraft(db, id, cancel) is not { } draft) return TypedResults.NotFound();
+            if (draft.Batch!.ApprovedAt is not null) return Approved();
             var job = new Job { DocumentVersionId = draft.Batch!.DocumentVersionId, DraftId = id, Note = input.Note, CreatedById = user.Id(), CreatedAt = DateTime.UtcNow };
             db.Add(job);
             if (!await Jobs.Queue(db, user, cancel)) return Jobs.Busy();
             await transaction.CommitAsync(cancel);
             return TypedResults.Created($"/jobs/{job.Id}", await Jobs.Find(db, job.Id, cancel));
         }).ProducesProblem(409);
+
+        // All or nothing, and only once: a second click waits for the lock and then finds the batch approved.
+        api.MapPost("/batches/{id:guid}/approve", async Task<Results<Ok<BatchRow>, NotFound, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+            if (await LockProject(db, id, cancel) is null) return TypedResults.NotFound();
+            var batch = await db.DraftBatches.SingleAsync(b => b.Id == id, cancel);
+            if (batch.ApprovedAt is not null) return Approved();
+            if (await db.AiJobs.AnyAsync(j => j.DocumentVersionId == batch.DocumentVersionId && (j.Status == JobStatus.Waiting || j.Status == JobStatus.Running), cancel)) return Jobs.Busy();
+            // The person decides about each mark; approving must not decide for them.
+            if (await db.DraftTasks.CountAsync(t => t.BatchId == id && t.LooksLikeTaskId != null && t.DuplicateChoice == null, cancel) is > 0 and var open)
+            {
+                return TypedResults.Problem($"Drafts that look like an existing task and still need a choice: {open}.", statusCode: 409);
+            }
+            await Approval.Apply(db, batch, user.Id(), cancel);
+            await db.SaveWithHistory(user.Id(), cancel);
+            await transaction.CommitAsync(cancel);
+            return TypedResults.Ok(await db.DraftBatches.Where(b => b.Id == id).Select(Row).SingleAsync(cancel));
+        }).ProducesProblem(409);
     }
+
+    public static Task<bool> IsApproved(ArtexDbContext db, Guid batchId, CancellationToken cancel) => db.DraftBatches.AnyAsync(b => b.Id == batchId && b.ApprovedAt != null, cancel);
+
+    public static ProblemHttpResult Approved() => TypedResults.Problem("This batch is approved: its drafts are tasks now.", statusCode: 409);
 
     // A field that the project has switched off is not sent.
     static IQueryable<DraftView> View(ArtexDbContext db, IQueryable<DraftTask> drafts) => drafts.Select(t => new DraftView(
