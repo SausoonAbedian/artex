@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Artex.Api.Data.Migrations;
 
 [DbContext(typeof(ArtexDbContext))]
-[Migration("20261231070445_AddDocuments")]
-partial class _20261231070445_AddDocuments
+[Migration("20261231070603_AddDocuments")]
+partial class _20261231070603_AddDocuments
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
