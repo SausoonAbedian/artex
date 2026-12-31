@@ -77,5 +77,6 @@ var api = app.MapGroup("").AddEndpointFilter(CurrentUser.Save);
 api.MapProjects();
 api.MapTasks();
 api.MapTaskLinks();
+api.MapTimeEntries();
 
 app.Run();

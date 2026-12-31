@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231065954_AddTaskStatus";
+    public override string LastMigrationId => "20261231070434_AddTimeEntries";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -260,6 +260,40 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("TaskLinks");
             });
 
+        modelBuilder.Entity("Artex.Api.Data.TimeEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<decimal>("Hours")
+                    .HasPrecision(4, 2)
+                    .HasColumnType("numeric(4,2)");
+
+                b.Property<DateTime>("LoggedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("WorkDate")
+                    .HasColumnType("date");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TaskId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("TimeEntries");
+            });
+
         modelBuilder.Entity("Artex.Api.Data.User", b =>
             {
                 b.Property<Guid>("ArkosUserId")
@@ -362,6 +396,25 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("FromTask");
 
                 b.Navigation("ToTask");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.TimeEntry", b =>
+            {
+                b.HasOne("Artex.Api.Data.TaskItem", "Task")
+                    .WithMany()
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Task");
+
+                b.Navigation("User");
             });
 #pragma warning restore 612, 618
     }
