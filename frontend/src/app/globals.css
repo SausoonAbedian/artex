@@ -17,6 +17,10 @@
     @apply cursor-pointer rounded border border-gray-500 px-3 py-1 hover:bg-gray-100;
   }
 
+  form[aria-busy="true"] button {
+    @apply cursor-wait opacity-50;
+  }
+
   input:not([type="checkbox"]),
   select,
   textarea {

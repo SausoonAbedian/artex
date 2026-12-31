@@ -28,6 +28,8 @@ const nextConfig: NextConfig = {
       "*.css": { loaders: ["@tailwindcss/turbopack"] },
     },
   },
+  // Next.js cuts larger uploads off at 10 MB. The API takes files up to 50 MB, with a form around them.
+  experimental: { proxyClientMaxBodySize: "51mb" },
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
   // Browsers only talk to this site, so the API needs no CORS.
   // shortcut: a build keeps the address it was built with; read it on each call (proxy.ts, as Arkos does) when one image must serve staging and live.

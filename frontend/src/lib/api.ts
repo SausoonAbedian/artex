@@ -52,10 +52,19 @@ export type TimeEntry = { id: string; user: UserRef; hours: number; workDate: st
 
 export type HistoryRow = { id: string; user: UserRef; time: string; action: string; oldValue: Record<string, unknown> | null; newValue: Record<string, unknown> };
 
-type Options = { method?: string; json?: unknown };
+export type Document = {
+  id: string;
+  name: string;
+  /** Newest first. */
+  versions: { id: string; number: number; fileName: string; uploadedBy: UserRef; uploadedAt: string; jobId: string | null }[];
+};
+
+export type Job = { status: "Waiting" | "Running" | "Done" | "Failed"; error: string | null; hasRequirements: boolean | null };
+
+type Options = { method?: string; json?: unknown; form?: FormData };
 
 /** Every call goes through here; next.config.ts passes /api on to the back end. An error's message is for the user. */
-async function send(path: string, { method = "GET", json }: Options = {}): Promise<Response> {
+async function send(path: string, { method = "GET", json, form }: Options = {}): Promise<Response> {
   const token = getSession()?.token;
   const response = await fetch(`/api${path}`, {
     method,
@@ -63,7 +72,7 @@ async function send(path: string, { method = "GET", json }: Options = {}): Promi
       ...(token && { Authorization: `Bearer ${token}` }),
       ...(json !== undefined && { "Content-Type": "application/json" }),
     },
-    body: json !== undefined ? JSON.stringify(json) : undefined,
+    body: json !== undefined ? JSON.stringify(json) : form,
     cache: "no-store",
   }).catch(() => {
     throw new Error("The server isn't answering. Try again in a moment.");
@@ -86,6 +95,15 @@ async function explain(response: Response): Promise<string> {
 export async function api<T = void>(path: string, options?: Options): Promise<T> {
   const response = await send(path, options);
   return (response.headers.get("Content-Type")?.includes("json") ? await response.json() : undefined) as T;
+}
+
+/** A plain link cannot carry the token, so the file is fetched first and then handed to the browser to save. */
+export async function download(path: string, name: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await (await send(path)).blob());
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
 /** The API gives at most 100 items at a time, and a tree needs them all. */

@@ -5,6 +5,7 @@ import { Fragment } from "react";
 import { api, changes, getAll, type Project, type TaskRow } from "@/lib/api";
 import { useLoad } from "@/lib/use-load";
 import { Alert } from "./alert";
+import { Documents } from "./documents";
 import { ProjectFields, readProject } from "./project-fields";
 import { SendForm } from "./send-form";
 import { TaskOptions, TaskTree } from "./task-tree";
@@ -44,6 +45,8 @@ export function ProjectView({ id }: { id: string }) {
           </SendForm>
         </div>
       </details>
+
+      <Documents projectId={id} />
 
       <h2>Tasks</h2>
       {tasks.length ? <TaskTree tasks={tasks} /> : <p>No tasks yet.</p>}
