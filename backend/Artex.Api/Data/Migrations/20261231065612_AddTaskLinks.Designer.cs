@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Artex.Api.Data.Migrations;
 
 [DbContext(typeof(ArtexDbContext))]
-[Migration("20261231065530_AddTaskStatus")]
-partial class _20261231065530_AddTaskStatus
+[Migration("20261231065612_AddTaskLinks")]
+partial class _20261231065612_AddTaskLinks
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -168,14 +168,8 @@ partial class _20261231065530_AddTaskStatus
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
-                b.Property<bool>("Accepted")
-                    .HasColumnType("boolean");
-
                 b.Property<Guid?>("AssignedToId")
                     .HasColumnType("uuid");
-
-                b.Property<string>("CancelReason")
-                    .HasColumnType("text");
 
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
@@ -205,15 +199,6 @@ partial class _20261231065530_AddTaskStatus
                 b.Property<Guid>("ProjectId")
                     .HasColumnType("uuid");
 
-                b.Property<int>("Status")
-                    .HasColumnType("integer");
-
-                b.Property<Guid?>("SupersededById")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("SupersededReason")
-                    .HasColumnType("text");
-
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasColumnType("text");
@@ -228,9 +213,32 @@ partial class _20261231065530_AddTaskStatus
 
                 b.HasIndex("ProjectId");
 
-                b.HasIndex("SupersededById");
-
                 b.ToTable("Tasks");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("FromTaskId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ToTaskId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Type")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ToTaskId");
+
+                b.HasIndex("FromTaskId", "ToTaskId", "Type")
+                    .IsUnique();
+
+                b.ToTable("TaskLinks");
             });
 
         modelBuilder.Entity("Artex.Api.Data.User", b =>
@@ -302,11 +310,6 @@ partial class _20261231065530_AddTaskStatus
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
-                b.HasOne("Artex.Api.Data.TaskItem", "SupersededBy")
-                    .WithMany()
-                    .HasForeignKey("SupersededById")
-                    .OnDelete(DeleteBehavior.Restrict);
-
                 b.Navigation("AssignedTo");
 
                 b.Navigation("CreatedBy");
@@ -314,8 +317,25 @@ partial class _20261231065530_AddTaskStatus
                 b.Navigation("Parent");
 
                 b.Navigation("Project");
+            });
 
-                b.Navigation("SupersededBy");
+        modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>
+            {
+                b.HasOne("Artex.Api.Data.TaskItem", "FromTask")
+                    .WithMany()
+                    .HasForeignKey("FromTaskId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.TaskItem", "ToTask")
+                    .WithMany()
+                    .HasForeignKey("ToTaskId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("FromTask");
+
+                b.Navigation("ToTask");
             });
 #pragma warning restore 612, 618
     }

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Artex.Api.Data.Migrations;
 
 /// <inheritdoc />
-public partial class _20261231065530_AddTaskStatus : Migration
+public partial class _20261231065954_AddTaskStatus : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
