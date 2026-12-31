@@ -10,6 +10,8 @@ namespace Artex.Api.Tests;
 [Collection("database")]
 public class DuplicateTests(ArtexApp app) : JobTestBase(app)
 {
+    static readonly byte[] TwoLines = DocumentTextTests.Docx("<w:p><w:r><w:t>Shop</w:t></w:r></w:p><w:p><w:r><w:t>Pay by card</w:t></w:r></w:p>");
+
     static bool IsCheck(ChatOptions options) => ((ChatResponseFormatJson)options.ResponseFormat!).Schema!.Value.GetProperty("properties").TryGetProperty("matches", out _);
 
     List<string> Checks => [.. App.Ai.Calls.Where(c => IsCheck(c.Options)).Select(c => c.Message)];
@@ -21,7 +23,7 @@ public class DuplicateTests(ArtexApp app) : JobTestBase(app)
         : IsCheck(options) ? $$"""{"matches":[{{matches()}}]}"""
         : """
           {"tasks":[{"number":1,"parent":null,"title":"Shop","description":"","line":1,"blockedBy":[],"relatedTo":[]},
-          {"number":2,"parent":1,"title":"Pay by card","description":"","line":1,"blockedBy":[],"relatedTo":[]}]}
+          {"number":2,"parent":1,"title":"Pay by card","description":"","line":2,"blockedBy":[],"relatedTo":[]}]}
           """));
 
     static string Match(int draft, int task, string certainty = "SameTask", string reason = "Both are card payment") =>
@@ -31,7 +33,7 @@ public class DuplicateTests(ArtexApp app) : JobTestBase(app)
     async Task<(HttpClient Client, Guid Project, Guid Job, Guid Card)> Start()
     {
         var client = await App.SignIn();
-        var (project, job) = await Upload(client, Scope);
+        var (project, job) = await Upload(client, TwoLines);
         var payment = (await client.PostAsJsonAsync($"/projects/{project}/tasks", new { title = "Payment" }).Read()).Id();
         var card = (await client.PostAsJsonAsync($"/projects/{project}/tasks", new { title = "Card", parentId = payment }).Read()).Id();
         return (client, project, job, card);
@@ -72,7 +74,7 @@ public class DuplicateTests(ArtexApp app) : JobTestBase(app)
     {
         Answer(() => throw new InvalidOperationException());
         var client = await App.SignIn();
-        var (project, job) = await Upload(client, Scope);
+        var (project, job) = await Upload(client, TwoLines);
 
         await Worker.RunNext(default);
 

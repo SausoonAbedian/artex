@@ -126,7 +126,7 @@ public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : Ba
             .OrderBy(t => t.Id).Select(t => new TitleInTree(t.Id, t.ParentId, t.Title)).ToListAsync(cancel);
         // Nothing to compare, nothing to pay.
         if (tasks.Count == 0 || batch.Tasks.Count == 0) return [];
-        var drafts = batch.Tasks.OrderBy(t => t.Id).Select(t => new TitleInTree(t.Id, t.ParentId, t.Title)).ToList();
+        var drafts = batch.Tasks.OrderBy(t => t.SourceLine).ThenBy(t => t.Id).Select(t => new TitleInTree(t.Id, t.ParentId, t.Title)).ToList();
         return Duplicates.Check(await services.GetRequiredService<Ai>().FindDuplicates(Duplicates.Number(drafts), Duplicates.Number(tasks), cancel), drafts, tasks);
     }
 }
