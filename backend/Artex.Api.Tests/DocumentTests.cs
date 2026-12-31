@@ -42,6 +42,41 @@ public class DocumentTests(ArtexApp app)
             await db.History.Where(h => h.ItemId == list[1].Id() || h.ItemId == version.Id()).Select(h => h.ItemType).Order().ToListAsync()));
     }
 
+    [Fact]
+    public async Task Uploading_again_adds_a_version_and_keeps_the_earlier_file()
+    {
+        var client = await app.SignIn("Ani");
+        var project = await NewProject(client);
+        var first = await Upload(client, $"/projects/{project}/documents", "scope.pdf", Pdf);
+        var document = (await first.Content.ReadFromJsonAsync<JsonElement>()).Id();
+
+        var second = await Upload(await app.SignIn("Bob"), $"/documents/{document}/versions", "scope new.docx", Docx);
+
+        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+        var saved = Assert.Single((await client.GetAsync($"/projects/{project}/documents").Read()).GetProperty("items").EnumerateArray());
+        Assert.Equal((await second.Content.ReadFromJsonAsync<JsonElement>()).GetRawText(), saved.GetRawText());
+        Assert.Equal("scope", saved.GetProperty("name").GetString());
+        Assert.Equal([(2, "scope new.docx", "Bob"), (1, "scope.pdf", "Ani")], saved.GetProperty("versions").EnumerateArray().Select(v =>
+            (v.GetProperty("number").GetInt32(), v.GetProperty("fileName").GetString(), v.GetProperty("uploadedBy").GetProperty("name").GetString())));
+        Assert.Equal(Pdf, await client.GetByteArrayAsync(first.Headers.Location));
+        Assert.Equal(Docx, await client.GetByteArrayAsync(second.Headers.Location));
+        var newId = saved.GetProperty("versions")[0].Id();
+        await app.Query(async db => Assert.Equal("created", (await db.History.SingleAsync(h => h.ItemId == newId)).Action));
+    }
+
+    [Fact]
+    public async Task Versions_uploaded_at_once_each_get_their_own_number()
+    {
+        var client = await app.SignIn();
+        var project = await NewProject(client);
+        var document = (await Upload(client, $"/projects/{project}/documents", "scope.pdf", Pdf).Read()).Id();
+
+        await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Upload(client, $"/documents/{document}/versions", "scope.pdf", Pdf).Read()));
+
+        var saved = (await client.GetAsync($"/projects/{project}/documents").Read()).GetProperty("items")[0];
+        Assert.Equal(Enumerable.Range(1, 11).Reverse(), saved.GetProperty("versions").EnumerateArray().Select(v => v.GetProperty("number").GetInt32()));
+    }
+
     public static TheoryData<string, byte[]> BadFiles => new()
     {
         { "empty.pdf", [] },
@@ -61,11 +96,14 @@ public class DocumentTests(ArtexApp app)
     {
         var client = await app.SignIn();
         var project = await NewProject(client);
+        var document = (await Upload(client, $"/projects/{project}/documents", "scope.pdf", Pdf).Read()).Id();
 
-        var response = await Upload(client, $"/projects/{project}/documents", fileName, file);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(client, $"/projects/{project}/documents", fileName, file)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(client, $"/documents/{document}/versions", fileName, file)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(0, (await client.GetAsync($"/projects/{project}/documents").Read()).GetProperty("total").GetInt32());
+        var list = await client.GetAsync($"/projects/{project}/documents").Read();
+        Assert.Equal(1, list.GetProperty("total").GetInt32());
+        Assert.Equal(1, list.GetProperty("items")[0].GetProperty("versions").GetArrayLength());
     }
 
     [Fact]
@@ -73,10 +111,16 @@ public class DocumentTests(ArtexApp app)
     {
         var client = await app.SignIn();
         var project = await NewProject(client);
-        var file = (await Upload(client, $"/projects/{project}/documents", "scope.pdf", Pdf)).Headers.Location;
+        var response = await Upload(client, $"/projects/{project}/documents", "scope.pdf", Pdf);
+        var file = response.Headers.Location;
+        var document = (await response.Content.ReadFromJsonAsync<JsonElement>()).Id();
         await client.DeleteAsync($"/projects/{project}");
 
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(file)).StatusCode);
+        foreach (var id in new[] { document, Guid.NewGuid() })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await Upload(client, $"/documents/{id}/versions", "scope.pdf", Pdf)).StatusCode);
+        }
         foreach (var id in new[] { project, Guid.NewGuid() })
         {
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/projects/{id}/documents")).StatusCode);
@@ -90,6 +134,7 @@ public class DocumentTests(ArtexApp app)
         var client = app.CreateClient();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await Upload(client, $"/projects/{Guid.NewGuid()}/documents", "scope.pdf", Pdf)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Upload(client, $"/documents/{Guid.NewGuid()}/versions", "scope.pdf", Pdf)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/document-versions/{Guid.NewGuid()}/file")).StatusCode);
     }
 }
