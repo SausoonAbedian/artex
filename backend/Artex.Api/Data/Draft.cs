@@ -6,6 +6,9 @@ namespace Artex.Api.Data;
 [JsonConverter(typeof(JsonStringEnumConverter<MatchCertainty>))]
 public enum MatchCertainty { SameTask, MaybeRelated }
 
+[JsonConverter(typeof(JsonStringEnumConverter<DuplicateChoice>))]
+public enum DuplicateChoice { UseExistingTask, KeepBoth, DropDraft }
+
 // What the AI drafted from one uploaded file. Drafts are no tasks until a person approves the batch.
 public class DraftBatch
 {
@@ -44,6 +47,8 @@ public class DraftTask
     public TaskItem? LooksLikeTask { get; set; }
     public MatchCertainty? MatchCertainty { get; set; }
     public string? MatchReason { get; set; }
+    // What a person decided about the mark. It happens when the batch is approved.
+    public DuplicateChoice? DuplicateChoice { get; set; }
 
     public List<DraftLink> Links { get; set; } = [];
 }

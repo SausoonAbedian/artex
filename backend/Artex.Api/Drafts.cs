@@ -16,6 +16,9 @@ public class DraftEdit : DraftFields
 {
     [PlainText, StringLength(200)]
     public string? Title { get; init; }
+    // Null takes the choice back.
+    [EnumDataType(typeof(DuplicateChoice))]
+    public DuplicateChoice? DuplicateChoice { get; init => field = Sent(value); }
 }
 
 public record BatchRow(Guid Id, Guid ProjectId, Guid DocumentVersionId, DateTime CreatedAt, bool DuplicatesChecked);
@@ -26,7 +29,7 @@ public record BatchView : BatchRow
     public required Page<DraftView> Drafts { get; init; }
 }
 
-public record DuplicateView(TaskRef Task, MatchCertainty Certainty, string Reason);
+public record DuplicateView(TaskRef Task, MatchCertainty Certainty, string Reason, DuplicateChoice? Choice);
 public record DraftLinkView(LinkSide Type, TaskRef Draft);
 
 public record DraftView(
@@ -70,6 +73,14 @@ static class Drafts
             await using var transaction = await db.Database.BeginTransactionAsync(cancel);
             if (await LockDraft(db, id, cancel) is not { } draft) return TypedResults.NotFound();
             if (await Problems(db, input, draft.Batch!.Project!, draft, cancel) is { } problems) return problems;
+            if (input.Has(nameof(input.DuplicateChoice)))
+            {
+                if (draft.LooksLikeTaskId is null)
+                {
+                    return TypedResults.ValidationProblem(new Dictionary<string, string[]> { [nameof(input.DuplicateChoice)] = ["This draft is not marked as a duplicate."] });
+                }
+                draft.DuplicateChoice = input.DuplicateChoice;
+            }
             draft.Title = input.Title ?? draft.Title;
             Apply(input, draft);
             await db.SaveWithHistory(user.Id(), cancel);
@@ -97,7 +108,7 @@ static class Drafts
         t.Batch.Project.DeadlineOn ? t.Deadline : null,
         t.Batch.Project.PriorityOn ? t.Priority : null,
         t.Batch.Project.DifficultyOn ? t.Difficulty : null,
-        t.LooksLikeTask == null ? null : new(new(t.LooksLikeTask.Id, t.LooksLikeTask.Title), t.MatchCertainty!.Value, t.MatchReason!),
+        t.LooksLikeTask == null ? null : new(new(t.LooksLikeTask.Id, t.LooksLikeTask.Title), t.MatchCertainty!.Value, t.MatchReason!, t.DuplicateChoice),
         db.DraftLinks.Where(l => l.FromDraftId == t.Id || l.ToDraftId == t.Id).OrderBy(l => l.Id).Select(l => new DraftLinkView(
             l.Type == LinkType.RelatedTo ? LinkSide.RelatedTo : l.FromDraftId == t.Id ? LinkSide.BlockedBy : LinkSide.Blocks,
             l.FromDraftId == t.Id ? new(l.ToDraft!.Id, l.ToDraft.Title) : new(l.FromDraft!.Id, l.FromDraft.Title))).ToList()));
