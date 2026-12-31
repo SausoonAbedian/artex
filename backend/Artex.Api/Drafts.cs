@@ -21,6 +21,12 @@ public class DraftEdit : DraftFields
     public DuplicateChoice? DuplicateChoice { get; init => field = Sent(value); }
 }
 
+public class Redo
+{
+    [Required, PlainText, StringLength(2_000)]
+    public required string Note { get; init; }
+}
+
 public record BatchRow(Guid Id, Guid ProjectId, Guid DocumentVersionId, DateTime CreatedAt, bool DuplicatesChecked);
 
 public record BatchView : BatchRow
@@ -99,6 +105,18 @@ static class Drafts
             await transaction.CommitAsync(cancel);
             return TypedResults.NoContent();
         });
+
+        // The AI redoes this draft and everything under it. The drafts change when the job is done.
+        api.MapPost("/drafts/{id:guid}/redo", async Task<Results<Created<JobView>, NotFound, ValidationProblem, ProblemHttpResult>> (Guid id, Redo input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+            if (await LockDraft(db, id, cancel) is not { } draft) return TypedResults.NotFound();
+            var job = new Job { DocumentVersionId = draft.Batch!.DocumentVersionId, DraftId = id, Note = input.Note, CreatedById = user.Id(), CreatedAt = DateTime.UtcNow };
+            db.Add(job);
+            if (!await Jobs.Queue(db, user, cancel)) return Jobs.Busy();
+            await transaction.CommitAsync(cancel);
+            return TypedResults.Created($"/jobs/{job.Id}", await Jobs.Find(db, job.Id, cancel));
+        }).ProducesProblem(409);
     }
 
     // A field that the project has switched off is not sent.

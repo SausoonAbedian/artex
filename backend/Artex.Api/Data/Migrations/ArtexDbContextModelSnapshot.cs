@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231075310_AddDuplicateChoice";
+    public override string LastMigrationId => "20261231080603_AddRedo";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -307,6 +307,9 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("DocumentVersionId")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("DraftId")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("Error")
                     .HasColumnType("text");
 
@@ -316,8 +319,14 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool?>("HasRequirements")
                     .HasColumnType("boolean");
 
+                b.Property<bool>("IsRedone")
+                    .HasColumnType("boolean");
+
                 b.Property<DateTime?>("NextTryAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Note")
+                    .HasColumnType("text");
 
                 b.Property<DateTime?>("StartedAt")
                     .HasColumnType("timestamp with time zone");
@@ -334,7 +343,13 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("DocumentVersionId");
 
+                b.HasIndex("DraftId");
+
                 b.HasIndex("Status");
+
+                b.HasIndex(new[] { "DocumentVersionId" }, "IX_AiJobs_OneAtATime")
+                    .IsUnique()
+                    .HasFilter("\"Status\" IN (0, 1)");
 
                 b.ToTable("AiJobs");
             });
@@ -650,6 +665,11 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("DocumentVersionId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("Artex.Api.Data.DraftTask", null)
+                    .WithMany()
+                    .HasForeignKey("DraftId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("CreatedBy");
 

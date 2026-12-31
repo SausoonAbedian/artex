@@ -67,7 +67,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         await SaveChangesAsync(cancel);
     }
 
-    // The row of the batch covers the drafts that the AI made. After that, each change has its own row.
+    // The row of the batch, or of the job that redid a part, covers the drafts that the AI made. After that, each change has its own row.
     static bool IsFromAi(DraftTask draft, EntityState state) => state == EntityState.Added && draft.SourceLine is not null;
 
     static string ActionOf(PropertyEntry property) => property.Metadata.Name switch
@@ -115,6 +115,11 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<Job>().HasOne(j => j.DocumentVersion).WithMany(v => v.Jobs).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Job>().HasOne(j => j.CreatedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Job>().HasIndex(j => j.Status);
+        modelBuilder.Entity<Job>().HasOne<DraftTask>().WithMany().HasForeignKey(j => j.DraftId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Job>().HasIndex(j => j.DocumentVersionId);
+        // One job at a time works on the drafts of a file, so two never change them at once and a double click never pays twice.
+        modelBuilder.Entity<Job>().HasIndex(j => j.DocumentVersionId, "IX_AiJobs_OneAtATime").IsUnique()
+            .HasFilter($"\"Status\" IN ({(int)JobStatus.Waiting}, {(int)JobStatus.Running})");
 
         // A removed draft is only hidden.
         modelBuilder.Entity<DraftBatch>().HasQueryFilter(b => b.Project!.DeletedAt == null);
