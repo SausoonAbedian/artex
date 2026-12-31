@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { STATUSES, type TaskRow } from "@/lib/api";
 import { byParent } from "@/lib/tree";
 
-export function TaskTree({ tasks }: { tasks: TaskRow[] }) {
+/** The whole tree, or the part under one task. */
+export function TaskTree({ tasks, under = null }: { tasks: TaskRow[]; under?: string | null }) {
   const children = byParent(tasks);
   const level = (parentId: string | null) => {
     const here = children.get(parentId);
@@ -10,7 +12,7 @@ export function TaskTree({ tasks }: { tasks: TaskRow[] }) {
         <ul className="list-disc space-y-1 pl-6">
           {here.map((task) => (
             <li key={task.id}>
-              {task.title} <small>{summary(task)}</small>
+              <Link href={`/tasks/${task.id}`}>{task.title}</Link> <small>{summary(task)}</small>
               {level(task.id)}
             </li>
           ))}
@@ -18,7 +20,7 @@ export function TaskTree({ tasks }: { tasks: TaskRow[] }) {
       )
     );
   };
-  return level(null);
+  return level(under);
 }
 
 /** The reason stands next to the status, so that a list shows why work was dropped. */
@@ -36,12 +38,12 @@ const summary = (task: TaskRow) =>
     .filter(Boolean)
     .join(" · ");
 
-/** The tree as options of a select. */
-export function TaskOptions({ tasks }: { tasks: TaskRow[] }) {
+/** The tree as options of a select. The task that is being edited cannot be picked. */
+export function TaskOptions({ tasks, self }: { tasks: TaskRow[]; self?: string }) {
   const children = byParent(tasks);
   const level = (parentId: string | null, depth: number): React.ReactNode =>
     children.get(parentId)?.flatMap((task) => [
-      <option key={task.id} value={task.id}>
+      <option key={task.id} value={task.id} disabled={task.id === self}>
         {"– ".repeat(depth) + task.title}
       </option>,
       level(task.id, depth + 1),

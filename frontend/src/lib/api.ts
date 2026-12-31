@@ -32,6 +32,26 @@ export type TaskRow = {
   difficulty: string | null;
 };
 
+export type TaskRef = { id: string; title: string };
+
+export const LINKS = { BlockedBy: "Blocked by", Blocks: "Blocks", RelatedTo: "Related to" };
+
+export type Task = Omit<TaskRow, "superseded"> & {
+  projectId: string;
+  description: string;
+  supersededReason: string | null;
+  supersededBy: TaskRef | null;
+  createdBy: UserRef;
+  createdAt: string;
+  /** With the hours of every task under it. Null when the project does not use time spent. */
+  totalHours: number | null;
+  links: { items: { id: string; type: keyof typeof LINKS; task: TaskRef }[]; total: number };
+};
+
+export type TimeEntry = { id: string; user: UserRef; hours: number; workDate: string };
+
+export type HistoryRow = { id: string; user: UserRef; time: string; action: string; oldValue: Record<string, unknown> | null; newValue: Record<string, unknown> };
+
 type Options = { method?: string; json?: unknown };
 
 /** Every call goes through here; next.config.ts passes /api on to the back end. An error's message is for the user. */
