@@ -9,8 +9,8 @@ public class ApiDocsTests(WebApplicationFactory<Program> factory) : IClassFixtur
     [Theory]
     [InlineData("Development", "/openapi/v1.json", HttpStatusCode.OK)]
     [InlineData("Development", "/scalar", HttpStatusCode.OK)]
-    [InlineData("Production", "/openapi/v1.json", HttpStatusCode.NotFound)]
-    [InlineData("Production", "/scalar", HttpStatusCode.NotFound)]
+    [InlineData("Production", "/openapi/v1.json", HttpStatusCode.Unauthorized)]
+    [InlineData("Production", "/scalar", HttpStatusCode.Unauthorized)]
     public async Task Api_docs_answer_only_in_development(string environment, string path, HttpStatusCode expected)
     {
         using var app = factory.WithWebHostBuilder(builder => builder.UseEnvironment(environment));

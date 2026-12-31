@@ -1,7 +1,15 @@
-using Scalar.AspNetCore;
+using System.Diagnostics;
+using Artex.Api.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Small pool: Arkos and Artex share the connection limit of one Azure server.
+builder.Services.AddDbContext<ArtexDbContext>(options => options.UseNpgsql(
+    new NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("Artex")) { MaxPoolSize = 10 }.ConnectionString));
 
 // Outside Development there is no key yet, so every token is rejected.
 var devKey = builder.Environment.IsDevelopment() ? DevLogin.CreateKey() : null;
@@ -13,15 +21,39 @@ builder.Services.AddAuthentication().AddJwtBearer(options =>
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
+builder.Services.AddProblemDetails();
+// In Development a bad request throws by default, and the logged exception quotes the value the client sent.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+app.Use(async (context, next) =>
+{
+    var start = Stopwatch.GetTimestamp();
+    try
+    {
+        await next(context);
+    }
+    finally
+    {
+        var elapsed = Stopwatch.GetElapsedTime(start);
+        if (elapsed >= TimeSpan.FromSeconds(1))
+        {
+            // The route pattern, not the URL: a path or query string can hold a token.
+            app.Logger.LogWarning("Slow request: {Method} {Route} took {ElapsedMs} ms",
+                context.Request.Method, (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText, (long)elapsed.TotalMilliseconds);
+        }
+    }
+});
+
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
     // Off by choice: Scalar's toolbar with its advert, its AI chat and its telemetry.
-    app.MapScalarApiReference(options => options.HideDeveloperTools().DisableAgent().DisableTelemetry());
+    app.MapScalarApiReference(options => options.HideDeveloperTools().DisableAgent().DisableTelemetry())
+        .AllowAnonymous();
 }
 
 app.MapGet("/", () => "Hello World!").AllowAnonymous();
