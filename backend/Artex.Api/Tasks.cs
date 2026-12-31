@@ -14,6 +14,7 @@ public abstract class TaskFields
     public string? Description { get; init; }
 
     // These can be emptied with null, so an edit must tell null from left out.
+    public Guid? ParentId { get; init => field = Sent(value); }
     public Guid? AssignedToId { get; init => field = Sent(value); }
     [Range(0, 100_000)]
     public decimal? EstimateHours { get; init => field = Sent(value); }
@@ -45,29 +46,34 @@ public class TaskEdit : TaskFields
     public string? Title { get; init; }
 }
 
+public record TaskRef(Guid Id, string Title);
+
 public record TaskView(
-    Guid Id, Guid ProjectId, string Title, string Description, UserRef? AssignedTo,
+    Guid Id, Guid ProjectId, Guid? ParentId, string Title, string Description, UserRef? AssignedTo,
     decimal? EstimateHours, DateOnly? Deadline, Priority? Priority, Difficulty? Difficulty,
-    UserRef CreatedBy, DateTime CreatedAt);
+    UserRef CreatedBy, DateTime CreatedAt)
+{
+    public required Page<TaskRef> Children { get; init; }
+}
 
 static class Tasks
 {
     // A field that the project has switched off is not sent.
     static readonly Expression<Func<TaskItem, TaskView>> View = t => new(
-        t.Id, t.ProjectId, t.Title, t.Description,
+        t.Id, t.ProjectId, t.ParentId, t.Title, t.Description,
         t.AssignedTo == null ? null : new(t.AssignedTo.ArkosUserId, t.AssignedTo.DisplayName),
         t.Project!.EstimateOn ? t.EstimateHours : null,
         t.Project.DeadlineOn ? t.Deadline : null,
         t.Project.PriorityOn ? t.Priority : null,
         t.Project.DifficultyOn ? t.Difficulty : null,
-        new(t.CreatedBy!.ArkosUserId, t.CreatedBy.DisplayName), t.CreatedAt);
+        new(t.CreatedBy!.ArkosUserId, t.CreatedBy.DisplayName), t.CreatedAt) { Children = null! }; // Find adds the children.
 
     public static void MapTasks(this IEndpointRouteBuilder api)
     {
         api.MapPost("/projects/{id:guid}/tasks", async Task<Results<Created<TaskView>, NotFound, ValidationProblem>> (Guid id, NewTask input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
             if (await db.Projects.SingleOrDefaultAsync(p => p.Id == id, cancel) is not { } project) return TypedResults.NotFound();
-            if (await Problems(db, input, project, cancel) is { } problems) return problems;
+            if (await Problems(db, input, project, null, cancel) is { } problems) return problems;
             var task = new TaskItem
             {
                 ProjectId = id,
@@ -79,29 +85,53 @@ static class Tasks
             Apply(input, task);
             db.Add(task);
             await db.SaveChangesAsync(cancel);
-            return TypedResults.Created($"/tasks/{task.Id}", await Find(db, task.Id, cancel));
+            return TypedResults.Created($"/tasks/{task.Id}", await Find(db, task.Id, new(), cancel));
         });
 
-        api.MapGet("/tasks/{id:guid}", async Task<Results<Ok<TaskView>, NotFound>> (Guid id, ArtexDbContext db, CancellationToken cancel) =>
-            await Find(db, id, cancel) is { } task ? TypedResults.Ok(task) : TypedResults.NotFound());
+        api.MapGet("/tasks/{id:guid}", async Task<Results<Ok<TaskView>, NotFound>> (Guid id, [AsParameters] PageQuery childrenPage, ArtexDbContext db, CancellationToken cancel) =>
+            await Find(db, id, childrenPage, cancel) is { } task ? TypedResults.Ok(task) : TypedResults.NotFound());
 
         api.MapPatch("/tasks/{id:guid}", async Task<Results<Ok<TaskView>, NotFound, ValidationProblem>> (Guid id, TaskEdit input, ArtexDbContext db, CancellationToken cancel) =>
         {
-            if (await db.Tasks.Include(t => t.Project).SingleOrDefaultAsync(t => t.Id == id, cancel) is not { } task) return TypedResults.NotFound();
-            if (await Problems(db, input, task.Project!, cancel) is { } problems) return problems;
+            await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+            if (await LockProject(db, id, cancel) is not { } project) return TypedResults.NotFound();
+            var task = await db.Tasks.SingleAsync(t => t.Id == id, cancel);
+            if (await Problems(db, input, project, id, cancel) is { } problems) return problems;
             task.Title = input.Title ?? task.Title;
             Apply(input, task);
             await db.SaveChangesAsync(cancel);
-            return TypedResults.Ok(await Find(db, id, cancel));
+            await transaction.CommitAsync(cancel);
+            return TypedResults.Ok(await Find(db, id, new(), cancel));
         });
     }
 
-    static Task<TaskView?> Find(ArtexDbContext db, Guid id, CancellationToken cancel) =>
-        db.Tasks.Where(t => t.Id == id).Select(View).SingleOrDefaultAsync(cancel);
+    static async Task<TaskView?> Find(ArtexDbContext db, Guid id, PageQuery childrenPage, CancellationToken cancel) =>
+        await db.Tasks.Where(t => t.Id == id).Select(View).SingleOrDefaultAsync(cancel) is { } task
+            ? task with { Children = await db.Tasks.Where(t => t.ParentId == id).OrderBy(t => t.Id).Select(t => new TaskRef(t.Id, t.Title)).ToPage(childrenPage, cancel) }
+            : null;
+
+    // Edits in one project wait for each other: two moves at once could otherwise put two tasks under each other.
+    // New tasks do not wait, because this lock lets rows that point to the project in.
+    static Task<Project?> LockProject(ArtexDbContext db, Guid taskId, CancellationToken cancel) =>
+        db.Projects.FromSql($"""
+            SELECT p.* FROM "Projects" p JOIN "Tasks" t ON t."ProjectId" = p."Id"
+            WHERE t."Id" = {taskId} FOR NO KEY UPDATE OF p
+            """).SingleOrDefaultAsync(cancel);
+
+    static Task<bool> IsSameOrUnder(ArtexDbContext db, Guid taskId, Guid possibleParentId, CancellationToken cancel) =>
+        db.Database.SqlQuery<Guid>($"""
+            WITH RECURSIVE up AS (
+                SELECT "Id", "ParentId" FROM "Tasks" WHERE "Id" = {taskId}
+                UNION
+                SELECT t."Id", t."ParentId" FROM "Tasks" t JOIN up ON t."Id" = up."ParentId"
+            )
+            SELECT "Id" AS "Value" FROM up
+            """).ContainsAsync(possibleParentId, cancel);
 
     static void Apply(TaskFields input, TaskItem task)
     {
         task.Description = input.Description ?? task.Description;
+        if (input.Has(nameof(input.ParentId))) task.ParentId = input.ParentId;
         if (input.Has(nameof(input.AssignedToId))) task.AssignedToId = input.AssignedToId;
         if (input.Has(nameof(input.EstimateHours))) task.EstimateHours = input.EstimateHours;
         if (input.Has(nameof(input.Deadline))) task.Deadline = input.Deadline;
@@ -109,7 +139,7 @@ static class Tasks
         if (input.Has(nameof(input.Difficulty))) task.Difficulty = input.Difficulty;
     }
 
-    static async Task<ValidationProblem?> Problems(ArtexDbContext db, TaskFields input, Project project, CancellationToken cancel)
+    static async Task<ValidationProblem?> Problems(ArtexDbContext db, TaskFields input, Project project, Guid? taskId, CancellationToken cancel)
     {
         var errors = new Dictionary<string, string[]>();
         // Nobody can see a field that is off, so a change to it, even to null, would go unnoticed.
@@ -124,6 +154,17 @@ static class Tasks
         if (input.AssignedToId is { } person && !await db.Users.AnyAsync(u => u.ArkosUserId == person, cancel))
         {
             errors[nameof(input.AssignedToId)] = ["There is no such user."];
+        }
+        if (input.ParentId is { } parentId)
+        {
+            if (!await db.Tasks.AnyAsync(t => t.Id == parentId && t.ProjectId == project.Id, cancel))
+            {
+                errors[nameof(input.ParentId)] = ["There is no such task in this project."];
+            }
+            else if (taskId is { } id && await IsSameOrUnder(db, parentId, id, cancel))
+            {
+                errors[nameof(input.ParentId)] = ["A task cannot go under itself or under one of its own children."];
+            }
         }
         return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors);
     }

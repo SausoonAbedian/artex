@@ -14,6 +14,8 @@ public class TaskItem
     public Guid Id { get; set; }
     public required Guid ProjectId { get; set; }
     public Project? Project { get; set; }
+    public Guid? ParentId { get; set; }
+    public TaskItem? Parent { get; set; }
     public required string Title { get; set; }
     public required string Description { get; set; }
     public Guid? AssignedToId { get; set; }
