@@ -70,6 +70,45 @@ public class TimeEntryTests(ArtexApp app)
     }
 
     [Fact]
+    public async Task Total_hours_add_up_the_whole_tree_and_follow_every_change()
+    {
+        var client = await app.SignIn();
+        var project = await Project(client);
+        var top = await AddTask(client, project);
+        var child = await AddTask(client, project, top);
+        var grandchild = await AddTask(client, project, child);
+        var other = await AddTask(client, project);
+        async Task<decimal[]> Totals()
+        {
+            var totals = new List<decimal>();
+            foreach (var id in new[] { top, child, grandchild, other })
+            {
+                totals.Add((await client.GetAsync($"/tasks/{id}").Read()).GetProperty("totalHours").GetDecimal());
+            }
+            return [.. totals];
+        }
+        Assert.Equal([0, 0, 0, 0], await Totals());
+
+        await Log(client, top, 1);
+        await Log(client, child, 2);
+        await Log(client, child, 0.25m);
+        var entry = (await Log(client, grandchild, 4)).Id();
+        Assert.Equal([7.25m, 6.25m, 4, 0], await Totals());
+
+        await client.PatchAsJsonAsync($"/time/{entry}", new { hours = 5 }).Read();
+        Assert.Equal([8.25m, 7.25m, 5, 0], await Totals());
+
+        await client.PatchAsJsonAsync($"/tasks/{grandchild}", new { parentId = other }).Read();
+        Assert.Equal([3.25m, 2.25m, 5, 5], await Totals());
+
+        await client.DeleteAsync($"/time/{entry}");
+        Assert.Equal([3.25m, 2.25m, 0, 0], await Totals());
+
+        await client.PatchAsJsonAsync($"/projects/{project}", new { timeSpentOn = false }).Read();
+        Assert.Equal(JsonValueKind.Null, (await client.GetAsync($"/tasks/{top}").Read()).GetProperty("totalHours").ValueKind);
+    }
+
+    [Fact]
     public async Task Time_that_is_switched_off_is_hidden_and_kept()
     {
         var client = await app.SignIn();

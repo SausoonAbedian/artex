@@ -52,7 +52,7 @@ public record TaskRef(Guid Id, string Title);
 public record TaskView(
     Guid Id, Guid ProjectId, Guid? ParentId, string Title, string Description, UserRef? AssignedTo,
     decimal? EstimateHours, DateOnly? Deadline, Priority? Priority, Difficulty? Difficulty,
-    UserRef CreatedBy, DateTime CreatedAt)
+    UserRef CreatedBy, DateTime CreatedAt, decimal? TotalHours)
 {
     public required Page<TaskRef> Children { get; init; }
 }
@@ -69,7 +69,8 @@ static class Tasks
         t.Project.DeadlineOn ? t.Deadline : null,
         t.Project.PriorityOn ? t.Priority : null,
         t.Project.DifficultyOn ? t.Difficulty : null,
-        new(t.CreatedBy!.ArkosUserId, t.CreatedBy.DisplayName), t.CreatedAt) { Children = null! }; // Find adds the children.
+        new(t.CreatedBy!.ArkosUserId, t.CreatedBy.DisplayName), t.CreatedAt,
+        t.Project.TimeSpentOn ? 0 : null) { Children = null! }; // Find adds the children and the hours.
 
     public static void MapTasks(this IEndpointRouteBuilder api)
     {
@@ -117,8 +118,24 @@ static class Tasks
 
     static async Task<TaskView?> Find(ArtexDbContext db, Guid id, PageQuery childrenPage, CancellationToken cancel) =>
         await db.Tasks.Where(t => t.Id == id).Select(View).SingleOrDefaultAsync(cancel) is { } task
-            ? task with { Children = await db.Tasks.Where(t => t.ParentId == id).OrderBy(t => t.Id).Select(t => new TaskRef(t.Id, t.Title)).ToPage(childrenPage, cancel) }
+            ? task with
+            {
+                Children = await db.Tasks.Where(t => t.ParentId == id).OrderBy(t => t.Id).Select(t => new TaskRef(t.Id, t.Title)).ToPage(childrenPage, cancel),
+                TotalHours = task.TotalHours is null ? null : await TotalHours(db, id, cancel),
+            }
             : null;
+
+    // The task's own entries and those of every task under it.
+    static Task<decimal> TotalHours(ArtexDbContext db, Guid taskId, CancellationToken cancel) =>
+        db.Database.SqlQuery<decimal>($"""
+            WITH RECURSIVE down AS (
+                SELECT "Id" FROM "Tasks" WHERE "Id" = {taskId}
+                UNION
+                SELECT t."Id" FROM "Tasks" t JOIN down ON t."ParentId" = down."Id"
+            )
+            SELECT COALESCE(SUM(e."Hours"), 0) AS "Value"
+            FROM "TimeEntries" e JOIN down ON e."TaskId" = down."Id" WHERE e."DeletedAt" IS NULL
+            """).SingleAsync(cancel);
 
     // Edits in one project wait for each other: two moves at once could otherwise put two tasks under each other,
     // and two edits at once could save a wrong old value in the history.
