@@ -1,6 +1,13 @@
+using Artex.Api.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Small pool: Arkos and Artex share the connection limit of one Azure server.
+builder.Services.AddDbContext<ArtexDbContext>(options => options.UseNpgsql(
+    new NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("Artex")) { MaxPoolSize = 10 }.ConnectionString));
 
 // Outside Development there is no key yet, so every token is rejected.
 var devKey = builder.Environment.IsDevelopment() ? DevLogin.CreateKey() : null;
