@@ -20,6 +20,8 @@ static class DocumentTextWorker
         {
             if (e.Exception is OutOfMemoryException) Environment.Exit(TooLarge);
         };
+        // DocumentText stops this process sooner, unless the API itself died.
+        using var clock = new Timer(_ => Environment.Exit(Damaged), null, DocumentText.TimeLimit * 2, Timeout.InfiniteTimeSpan);
         try
         {
             using var file = new MemoryStream();

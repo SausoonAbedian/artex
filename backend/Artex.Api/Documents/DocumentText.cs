@@ -14,7 +14,7 @@ public static class DocumentText
     public const int MaxFileBytes = 50 * 1024 * 1024;
     public const int MaxCharacters = 2_000_000;
     private const int MaxWorkerHeapBytes = 512 * 1024 * 1024;
-    private static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(30);
 
     // Each worker may use the full heap limit, so only a few may run at once.
     private static readonly SemaphoreSlim Slots = new(2);
