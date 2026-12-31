@@ -15,14 +15,22 @@ public class JobQueue(ArtexDbContext db)
         await Set(db.AiJobs.Where(j => j.Status == JobStatus.Running && j.StartedAt < now - LostAfter), JobWorker.Interrupted, cancel);
         return (await db.AiJobs.FromSql($"""
             UPDATE "AiJobs" SET "Status" = {(int)JobStatus.Running}, "StartedAt" = {now}, "Tries" = "Tries" + 1
-            WHERE "Id" = (SELECT "Id" FROM "AiJobs" WHERE "Status" = {(int)JobStatus.Waiting} ORDER BY "Id" LIMIT 1 FOR UPDATE SKIP LOCKED)
+            WHERE "Id" = (SELECT "Id" FROM "AiJobs" WHERE "Status" = {(int)JobStatus.Waiting} AND ("NextTryAt" IS NULL OR "NextTryAt" <= {now})
+                ORDER BY "Id" LIMIT 1 FOR UPDATE SKIP LOCKED)
             RETURNING *
             """).IgnoreQueryFilters().AsNoTracking().ToListAsync(cancel)).SingleOrDefault();
     }
 
     // False when the job is no longer this worker's: then nothing it made may be saved.
     public async Task<bool> Finish(Job job, string? error, CancellationToken cancel) =>
-        await Set(db.AiJobs.Where(j => j.Id == job.Id && j.Status == JobStatus.Running && j.StartedAt == job.StartedAt), error, cancel) == 1;
+        await Set(Mine(job), error, cancel) == 1;
+
+    public Task TryLater(Job job, TimeSpan wait, CancellationToken cancel) =>
+        Mine(job).IgnoreQueryFilters().ExecuteUpdateAsync(set => set
+            .SetProperty(j => j.Status, JobStatus.Waiting)
+            .SetProperty(j => j.NextTryAt, DateTime.UtcNow + wait), cancel);
+
+    IQueryable<Job> Mine(Job job) => db.AiJobs.Where(j => j.Id == job.Id && j.Status == JobStatus.Running && j.StartedAt == job.StartedAt);
 
     static Task<int> Set(IQueryable<Job> jobs, string? error, CancellationToken cancel) =>
         jobs.IgnoreQueryFilters().ExecuteUpdateAsync(set => set

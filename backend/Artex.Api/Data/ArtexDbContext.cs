@@ -27,7 +27,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         var time = DateTime.UtcNow;
         foreach (var entry in ChangeTracker.Entries().ToList())
         {
-            var itemType = entry.Entity switch { Project => "project", TaskItem => "task", TimeEntry => "time entry", Document => "document", DocumentVersion => "document version", DraftBatch => "draft batch", _ => null };
+            var itemType = entry.Entity switch { Project => "project", TaskItem => "task", TimeEntry => "time entry", Document => "document", DocumentVersion => "document version", DraftBatch => "draft batch", Job => "AI job", _ => null };
             if (itemType is null || entry.State is not (EntityState.Added or EntityState.Modified)) continue;
             var isNew = entry.State == EntityState.Added;
             // One edit can also move the task: that makes two rows.
@@ -69,6 +69,8 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
 
     static string ActionOf(PropertyEntry property) => property.Metadata.Name switch
     {
+        // "Try again" is all that a person can change on a job.
+        _ when property.EntityEntry.Entity is Job => "retried",
         nameof(TaskItem.ParentId) => "moved",
         nameof(Project.DeletedAt) => "deleted",
         nameof(TaskItem.Accepted) when property.CurrentValue is true => "accepted",

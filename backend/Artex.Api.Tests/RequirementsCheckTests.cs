@@ -59,9 +59,9 @@ public class RequirementsCheckTests(ArtexApp app) : JobTestBase(app)
         var client = await App.SignIn();
         var (_, job) = await Upload(client, Scope);
 
-        await Worker.RunNext(default);
+        await RunAll();
 
-        Assert.Equal(("Failed", "The AI gave no usable answer: it is cut off, refused or not in the asked form.", 1), await State(client, job));
+        Assert.Equal(("Failed", "The AI gave no usable answer: it is cut off, refused or not in the asked form.", 3), await State(client, job));
         Assert.Null(await Found(client, job));
     }
 
