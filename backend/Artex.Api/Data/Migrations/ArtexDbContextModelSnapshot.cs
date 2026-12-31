@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231074246_AddDuplicates";
+    public override string LastMigrationId => "20261231074827_AddDraftEditing";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -205,6 +205,9 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateOnly?>("Deadline")
                     .HasColumnType("date");
 
+                b.Property<DateTime?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("Description")
                     .IsRequired()
                     .HasColumnType("text");
@@ -230,7 +233,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("Priority")
                     .HasColumnType("integer");
 
-                b.Property<int>("SourceLine")
+                b.Property<int?>("SourceLine")
                     .HasColumnType("integer");
 
                 b.Property<string>("Title")
