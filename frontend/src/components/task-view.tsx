@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useState } from "react";
-import { api, changes, getAll, LINKS, STATUSES, type HistoryRow, type Project, type Task, type TaskRow, type TimeEntry, type UserRef } from "@/lib/api";
+import { api, changes, getAll, LINKS, STATUSES, type Draft, type HistoryRow, type Project, type Task, type TaskRow, type TimeEntry, type UserRef } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 import { Alert } from "./alert";
@@ -66,7 +66,7 @@ export function TaskView({ id }: { id: string }) {
         Created by {task.createdBy.name}, {new Date(task.createdAt).toLocaleString()}
       </p>
 
-      <EditForm task={task} project={project} tasks={tasks} people={people} onSent={reload} />
+      <EditForm path={`/tasks/${id}`} task={task} project={project} tasks={tasks} people={people} onSent={reload} />
 
       <h2>Status</h2>
       <StatusForm key={task.status} task={task} onSent={reload} />
@@ -211,15 +211,16 @@ function StatusForm({ task, onSent }: { task: Task; onSent: () => void }) {
   );
 }
 
-type EditProps = { task: Task; project: Project; tasks: TaskRow[]; people: Map<string, string>; onSent: () => void };
+/** For a task, or for a draft of one: nobody is on a draft yet, so it comes without people. */
+type EditProps = { path: string; task: Task | Draft; project: Project; tasks: (TaskRow | Draft)[]; people?: Map<string, string>; onSent: () => void };
 
-function EditForm({ task, project, tasks, people, onSent }: EditProps) {
+export function EditForm({ path, task, project, tasks, people, onSent }: EditProps) {
   const before = {
     title: task.title,
     // A text box gives every line end back as \n.
     description: task.description.replace(/\r\n?/g, "\n"),
     parentId: task.parentId,
-    assignedToId: task.assignedTo?.id ?? null,
+    assignedToId: ("assignedTo" in task && task.assignedTo?.id) || null,
     estimateHours: task.estimateHours,
     deadline: task.deadline,
     priority: task.priority,
@@ -239,7 +240,7 @@ function EditForm({ task, project, tasks, people, onSent }: EditProps) {
       priority: value("priority"),
       difficulty: value("difficulty"),
     };
-    return api(`/tasks/${task.id}`, { method: "PATCH", json: changes(before, after) });
+    return api(path, { method: "PATCH", json: changes(before, after) });
   }
   return (
     <SendForm send={save} onSent={onSent} className="space-y-3">
@@ -259,17 +260,19 @@ function EditForm({ task, project, tasks, people, onSent }: EditProps) {
               <TaskOptions tasks={tasks} self={task.id} />
             </select>
           </label>
-          <label>
-            Assigned to{" "}
-            <select name="assignedToId" defaultValue={before.assignedToId ?? ""}>
-              <option value="">Nobody</option>
-              {[...people].map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {people && (
+            <label>
+              Assigned to{" "}
+              <select name="assignedToId" defaultValue={before.assignedToId ?? ""}>
+                <option value="">Nobody</option>
+                {[...people].map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {project.estimateOn && (
             <label>
               Estimate in hours <input name="estimateHours" type="number" min={0} max={100_000} step="any" defaultValue={before.estimateHours ?? ""} />

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { api, download, getAll, type Document, type Job } from "@/lib/api";
 import { useLoad } from "@/lib/use-load";
 import { Alert } from "./alert";
@@ -60,16 +61,22 @@ function Upload({ label, path, onSent }: { label: string; path: string; onSent: 
 const isWorking = (job: Job) => job.status === "Waiting" || job.status === "Running";
 
 /** What the AI is doing with one uploaded file. Asks again every few seconds until it is done. */
-export function JobStatus({ id }: { id: string }) {
-  const { data: job, error, reload } = useLoad(() => api<Job>(`/jobs/${id}`), isWorking);
+export function JobStatus({ id, onDone }: { id: string; onDone?: () => void }) {
+  const { data: job, error, reload } = useLoad(async () => {
+    const next = await api<Job>(`/jobs/${id}`);
+    if (!isWorking(next)) onDone?.();
+    return next;
+  }, isWorking);
   return (
     <>
       <p role="status">
         {job && isWorking(job) && "Drafting…"}
         {job?.status === "Failed" && `Drafting failed: ${job.error}`}
-        {job?.status === "Done" && (job.hasRequirements ? "The drafts are ready." : "I found no requirements here.")}
+        {job?.status === "Done" && (job.hasRequirements === false ? "I found no requirements here." : "The drafts are ready.")}
       </p>
       <Alert>{error}</Alert>
+      {/* Only the page of the drafts waits for the end, and it needs no link to itself. */}
+      {job?.draftBatchId && !onDone && <Link href={`/batches/${job.draftBatchId}`}>Open the drafts</Link>}
       {job?.status === "Failed" && (
         <SendForm send={() => api(`/jobs/${id}/retry`, { method: "POST" })} onSent={reload}>
           <button>Try again</button>

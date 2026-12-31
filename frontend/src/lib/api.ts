@@ -59,7 +59,27 @@ export type Document = {
   versions: { id: string; number: number; fileName: string; uploadedBy: UserRef; uploadedAt: string; jobId: string | null }[];
 };
 
-export type Job = { status: "Waiting" | "Running" | "Done" | "Failed"; error: string | null; hasRequirements: boolean | null };
+/** hasRequirements is null while nobody knows yet, and for a redo. */
+export type Job = { status: "Waiting" | "Running" | "Done" | "Failed"; error: string | null; hasRequirements: boolean | null; draftBatchId: string | null };
+
+export const DUPLICATE_CHOICES = { UseExistingTask: "Use the existing task", KeepBoth: "Keep both", DropDraft: "Drop the draft" };
+
+/** A field that the project has switched off is null. */
+export type Draft = Pick<Task, "id" | "parentId" | "title" | "description" | "estimateHours" | "deadline" | "priority" | "difficulty"> & {
+  sourceLine: number | null;
+  looksLike: { task: TaskRef; certainty: "SameTask" | "MaybeRelated"; reason: string; choice: keyof typeof DUPLICATE_CHOICES | null } | null;
+  links: { type: keyof typeof LINKS; draft: TaskRef }[];
+};
+
+/** What the AI drafted from one uploaded file. After it is approved, it never changes again. */
+export type Batch = {
+  projectId: string;
+  documentVersionId: string;
+  duplicatesChecked: boolean;
+  approvedBy: UserRef | null;
+  approvedAt: string | null;
+  drafts: { items: Draft[]; total: number };
+};
 
 export type AiModel = { id: string; name: string };
 

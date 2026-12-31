@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { STATUSES, type TaskRow } from "@/lib/api";
+import { STATUSES, type Draft, type TaskRow } from "@/lib/api";
 import { byParent } from "@/lib/tree";
 
 /** The whole tree, or the part under one task. */
@@ -30,16 +30,20 @@ const summary = (task: TaskRow) =>
     task.accepted && "Accepted",
     task.superseded && "Superseded",
     task.assignedTo?.name,
-    task.estimateHours !== null && `Estimate ${task.estimateHours} h`,
-    task.deadline && `Due ${task.deadline}`,
-    task.priority && `Priority ${task.priority}`,
-    task.difficulty && `Difficulty ${task.difficulty}`,
+    ...optionalFields(task),
   ]
     .filter(Boolean)
     .join(" · ");
 
+export const optionalFields = (task: TaskRow | Draft) => [
+  task.estimateHours !== null && `Estimate ${task.estimateHours} h`,
+  task.deadline && `Due ${task.deadline}`,
+  task.priority && `Priority ${task.priority}`,
+  task.difficulty && `Difficulty ${task.difficulty}`,
+];
+
 /** The tree as options of a select. The task that is being edited cannot be picked. */
-export function TaskOptions({ tasks, self }: { tasks: TaskRow[]; self?: string }) {
+export function TaskOptions({ tasks, self }: { tasks: (TaskRow | Draft)[]; self?: string }) {
   const children = byParent(tasks);
   const level = (parentId: string | null, depth: number): React.ReactNode =>
     children.get(parentId)?.flatMap((task) => [

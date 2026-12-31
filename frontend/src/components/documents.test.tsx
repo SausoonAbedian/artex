@@ -55,3 +55,11 @@ test("Try again starts a failed job again", async () => {
   expect(fetchMock.mock.calls[1]).toMatchObject(["/api/jobs/j/retry", { method: "POST" }]);
   expect(screen.getByRole("status").textContent).toBe("Drafting…");
 });
+
+test("a finished redo, which has no answer about requirements, leads to the drafts", async () => {
+  fetchMock.mockImplementation(job({ status: "Done", draftBatchId: "b" }));
+  render(<JobStatus id="j" />);
+  await settle();
+  expect(screen.getByRole("status").textContent).toBe("The drafts are ready.");
+  expect(screen.getByRole("link").getAttribute("href")).toBe("/batches/b");
+});
