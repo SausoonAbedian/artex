@@ -85,6 +85,42 @@ public class DraftTests(ArtexApp app)
     }
 
     [Fact]
+    public async Task Person_chooses_what_happens_to_a_marked_draft()
+    {
+        var userId = Guid.NewGuid();
+        var (client, project, batch, ids) = await Start(userId);
+        static string? Choice(JsonElement draft) => draft.GetProperty("looksLike").GetProperty("choice").GetString();
+        Assert.Null(Choice((await Read(client, batch))["Pay"]));
+
+        foreach (var choice in new[] { "UseExistingTask", "KeepBoth", "DropDraft", null })
+        {
+            Assert.Equal(choice, Choice(await client.PatchAsJsonAsync($"/drafts/{ids["Pay"]}", new { duplicateChoice = choice }).Read()));
+        }
+        await client.PatchAsJsonAsync($"/drafts/{ids["Pay"]}", new { duplicateChoice = "DropDraft" }).Read();
+        // An edit without the choice keeps it, and the draft stays until the batch is approved.
+        await client.PatchAsJsonAsync($"/drafts/{ids["Pay"]}", new { title = "Pay" }).Read();
+        Assert.Equal("DropDraft", Choice((await Read(client, batch))["Pay"]));
+        Assert.Equal(1, (await client.GetAsync($"/projects/{project}/tasks").Read()).GetProperty("total").GetInt32());
+
+        await app.Query(async db =>
+        {
+            var rows = await db.History.Where(h => h.ItemId == ids["Pay"]).ToListAsync();
+            Assert.Equal(5, rows.Count);
+            Assert.All(rows, h => Assert.Equal(("draft", "edited", userId), (h.ItemType, h.Action, h.UserId)));
+        });
+    }
+
+    [Fact]
+    public async Task Draft_without_a_mark_has_nothing_to_choose()
+    {
+        var (client, _, batch, ids) = await Start();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsJsonAsync($"/drafts/{ids["Shop"]}", new { title = "New", duplicateChoice = "KeepBoth" })).StatusCode);
+        // Nothing of the edit is saved.
+        Assert.Contains("Shop", (await Read(client, batch)).Keys);
+    }
+
+    [Fact]
     public async Task Draft_is_added_by_hand()
     {
         var userId = Guid.NewGuid();
@@ -159,12 +195,14 @@ public class DraftTests(ArtexApp app)
     [InlineData("""{"title":"a","description":"a\u0000b"}""")]
     [InlineData("""{"title":"a","estimateHours":-1}""")]
     [InlineData("""{"title":"a","priority":99}""")]
-    public async Task Bad_input_is_rejected(string body)
+    [InlineData("""{"title":"a","duplicateChoice":99}""", false)]
+    [InlineData("""{"title":"a","duplicateChoice":"Merge"}""", false)]
+    public async Task Bad_input_is_rejected(string body, bool alsoOnAdd = true)
     {
         var (client, _, batch, ids) = await Start();
         StringContent Body() => new(body, Encoding.UTF8, "application/json");
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/batches/{batch}/drafts", Body())).StatusCode);
+        if (alsoOnAdd) Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/batches/{batch}/drafts", Body())).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsync($"/drafts/{ids["Pay"]}", Body())).StatusCode);
     }
 
