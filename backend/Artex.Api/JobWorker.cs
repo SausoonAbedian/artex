@@ -5,7 +5,7 @@ using Azure.Storage.Blobs;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>The job cannot be done. The message is for the user and safe to log: it never quotes the document or the AI.</summary>
-class JobException(string message) : Exception(message);
+public class JobException(string message) : Exception(message);
 
 // shortcut: one job at a time in each copy of the API; start more loops when jobs wait too long.
 public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : BackgroundService
@@ -40,39 +40,50 @@ public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : Ba
         if (await queue.Take(stop) is not { } job) return false;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(TimeLimit);
-        string? error = null;
         try
         {
-            await Run(scope.ServiceProvider, job, limit.Token);
+            await Run(scope.ServiceProvider, queue, job, limit.Token);
         }
         catch (Exception e)
         {
-            error = stop.IsCancellationRequested ? Interrupted : e switch
+            var error = stop.IsCancellationRequested ? Interrupted : e switch
             {
                 DocumentTextException or JobException => e.Message,
                 AnthropicException => "The AI service could not be reached or refused the call.",
                 _ => "Something went wrong while Artex worked on this document.",
             };
-            // Not the message: it could quote the document.
-            log.LogWarning("AI job {JobId} failed: {Error}\n{StackTrace}", job.Id, e.GetType().Name, e.StackTrace);
+            // Not the exception's own message: it could quote the document.
+            log.LogWarning("AI job {JobId} failed: {Error} {Type}\n{StackTrace}", job.Id, error, e.GetType().Name, e.StackTrace);
+            // Also when the app is stopping: a job left as running would look alive.
+            await queue.Finish(job, error, CancellationToken.None);
         }
-        // Also when the app is stopping: a job left as running would look alive.
-        await queue.Finish(job, error, CancellationToken.None);
         return true;
     }
 
-    static async Task Run(IServiceProvider services, Job job, CancellationToken cancel)
+    static async Task Run(IServiceProvider services, JobQueue queue, Job job, CancellationToken cancel)
     {
         var db = services.GetRequiredService<ArtexDbContext>();
-        var version = await db.DocumentVersions.SingleOrDefaultAsync(v => v.Id == job.DocumentVersionId, cancel)
+        var version = await db.DocumentVersions.Include(v => v.Document!.Project).SingleOrDefaultAsync(v => v.Id == job.DocumentVersionId, cancel)
             ?? throw new JobException("The project was deleted.");
         await using var file = await DocumentEndpoints.Blob(services.GetRequiredService<BlobContainerClient>(), version.Id).OpenReadAsync(cancellationToken: cancel);
         var text = await DocumentText.ExtractAsync(file, version.FileType, cancel);
         if (text.Length > Ai.MaxCharacters) throw new JobException($"The document is too long for the AI: it has more than {Ai.MaxCharacters} characters of text.");
+        var ai = services.GetRequiredService<Ai>();
         if (job.HasRequirements is null)
         {
-            job.HasRequirements = await services.GetRequiredService<Ai>().HasRequirements(text, cancel);
+            job.HasRequirements = await ai.HasRequirements(text, cancel);
             await db.AiJobs.Where(j => j.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(j => j.HasRequirements, job.HasRequirements), CancellationToken.None);
         }
+        var project = version.Document!.Project!;
+        var batch = job.HasRequirements.Value
+            ? Drafting.ToBatch(await ai.Draft(text, project, cancel), project, version.Id, lines: text.Count(c => c == '\n'))
+            : null;
+
+        // From here on nothing cancels: the answer is paid for. The job and its drafts are saved together or not at all.
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+        if (!await queue.Finish(job, null, CancellationToken.None)) return;
+        if (batch is not null) db.Add(batch);
+        await db.SaveWithHistory(job.CreatedById, CancellationToken.None);
+        await transaction.CommitAsync(CancellationToken.None);
     }
 }

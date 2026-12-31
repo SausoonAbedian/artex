@@ -28,12 +28,40 @@ public class Ai(ArtexDbContext db, ILogger<Ai> log, IChatClient? client = null)
             You check documents for a project management tool that turns requirements into tasks.
             {{Untrusted}}
             Answer whether the document holds requirements: things that somebody has to build, change, deliver or make sure of.
-            """, """
-            { "type": "object", "properties": { "hasRequirements": { "type": "boolean" } }, "required": ["hasRequirements"], "additionalProperties": false }
-            """, new { document }, cancel)).HasRequirements;
+            """, Object(new() { ["hasRequirements"] = new { type = "boolean" } }), new { document }, cancel)).HasRequirements;
+
+    public Task<DraftAnswer> Draft(string document, Project project, CancellationToken cancel)
+    {
+        var task = new Dictionary<string, object>
+        {
+            ["number"] = new { type = "integer", description = "1 for the first task, 2 for the second, and so on" },
+            ["parent"] = new { type = new[] { "integer", "null" }, description = "The number of the task it belongs under, or null for a top task" },
+            ["title"] = new { type = "string", description = "At most 200 characters" },
+            ["description"] = new { type = "string", description = "What has to be done and when it is good, as the document says it" },
+            ["line"] = new { type = "integer", description = "The number of the document line it comes from" },
+            ["blockedBy"] = new { type = "array", items = new { type = "integer" }, description = "The numbers of the tasks that must be finished first, never in a circle. Often empty" },
+            ["relatedTo"] = new { type = "array", items = new { type = "integer" }, description = "The numbers of loosely connected tasks. Often empty" },
+        };
+        if (project.EstimateOn) task["estimateHours"] = new { type = new[] { "number", "null" }, description = "Hours of work, or null when you cannot tell" };
+        if (project.DeadlineOn) task["deadline"] = OrNull(new { type = "string", format = "date" }, "Only a date that the document gives, otherwise null");
+        if (project.PriorityOn) task["priority"] = OrNull(new { type = "string", @enum = Enum.GetNames<Priority>() }, "Null when you cannot tell");
+        if (project.DifficultyOn) task["difficulty"] = OrNull(new { type = "string", @enum = Enum.GetNames<Difficulty>() }, "Null when you cannot tell");
+        return Ask<DraftAnswer>(AiJob.Drafting, 64_000, $$"""
+            You turn a requirements document into a draft task tree. A project manager reviews it before it becomes real tasks.
+            {{Untrusted}}
+            Follow the structure of the document: a section becomes a parent task and what it asks for becomes tasks under it, at most {{Drafting.MaxDepth}} levels deep.
+            Cover every requirement once and add nothing that the document does not ask for. Make at most {{Drafting.MaxTasks}} tasks; put small ones together if there would be more.
+            Write in the language of the document.
+            """, Object(new() { ["tasks"] = new { type = "array", items = Object(task) } }), new { document }, cancel);
+    }
+
+    public static JobException Unusable(string why) => new($"The AI gave no usable answer: {why}.");
+
+    static object Object(Dictionary<string, object> properties) => new { type = "object", properties, required = properties.Keys, additionalProperties = false };
+    static object OrNull(object schema, string description) => new { anyOf = new[] { schema, new { type = "null" } }, description };
 
     // The AI gets no tools: whatever a document says, all that can come back is this one answer.
-    async Task<T> Ask<T>(AiJob job, int maxOutputTokens, string instructions, string schema, object input, CancellationToken cancel)
+    async Task<T> Ask<T>(AiJob job, int maxOutputTokens, string instructions, object schema, object input, CancellationToken cancel)
     {
         if (client is null) throw new JobException("The AI is not set up yet: Artex has no API key.");
         var model = await db.AiSettings.Where(s => s.Job == job).Join(db.AiModels, s => s.ModelId, m => m.Id, (_, m) => m.Name).SingleAsync(cancel);
@@ -47,7 +75,7 @@ public class Ai(ArtexDbContext db, ILogger<Ai> log, IChatClient? client = null)
                 ModelId = model,
                 Instructions = instructions,
                 MaxOutputTokens = maxOutputTokens,
-                ResponseFormat = ChatResponseFormat.ForJsonSchema(JsonElement.Parse(schema)),
+                ResponseFormat = ChatResponseFormat.ForJsonSchema(JsonSerializer.SerializeToElement(schema)),
             }, cancel).ToChatResponseAsync(cancel);
         }
         finally
@@ -65,6 +93,6 @@ public class Ai(ArtexDbContext db, ILogger<Ai> log, IChatClient? client = null)
         {
             // Its message quotes the answer, so it stops here.
         }
-        throw new JobException("The AI gave no usable answer.");
+        throw Unusable("it is cut off, refused or not in the asked form");
     }
 }
