@@ -61,6 +61,10 @@ export type Document = {
 
 export type Job = { status: "Waiting" | "Running" | "Done" | "Failed"; error: string | null; hasRequirements: boolean | null };
 
+export type AiModel = { id: string; name: string };
+
+export type AiSetting = { job: "RequirementsCheck" | "Drafting"; modelId: string };
+
 type Options = { method?: string; json?: unknown; form?: FormData };
 
 /** Every call goes through here; next.config.ts passes /api on to the back end. An error's message is for the user. */
