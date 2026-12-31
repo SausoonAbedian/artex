@@ -17,6 +17,14 @@ builder.Services.AddAuthentication().AddJwtBearer(options =>
 {
     options.MapInboundClaims = false;
     options.TokenValidationParameters = new() { ValidIssuer = "arkos", ValidAudience = "artex", NameClaimType = "name", IssuerSigningKey = devKey };
+    options.Events = new()
+    {
+        OnTokenValidated = context =>
+        {
+            if (!CurrentUser.IsComplete(context.Principal!)) context.Fail("The token needs a GUID as sub and a name.");
+            return Task.CompletedTask;
+        },
+    };
 });
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -24,6 +32,7 @@ builder.Services.AddAuthorizationBuilder()
 builder.Services.AddProblemDetails();
 // In Development a bad request throws by default, and the logged exception quotes the value the client sent.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+builder.Services.AddValidation();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
@@ -58,5 +67,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/", () => "Hello World!").AllowAnonymous();
 if (devKey is not null) app.MapDevLogin(devKey);
+
+app.MapGroup("").AddEndpointFilter(CurrentUser.Save).MapProjects();
 
 app.Run();

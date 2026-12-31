@@ -9,11 +9,11 @@ static class DevLogin
     public static SecurityKey CreateKey() => new ECDsaSecurityKey(ECDsa.Create(ECCurve.NamedCurves.nistP256));
 
     public static void MapDevLogin(this WebApplication app, SecurityKey key) =>
-        app.MapPost("/dev/login", (string userId, string name) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        app.MapPost("/dev/login", (Guid userId, string name) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = "arkos",
             Audience = "artex",
-            Claims = new Dictionary<string, object> { ["sub"] = userId, ["name"] = name },
+            Claims = new Dictionary<string, object> { ["sub"] = userId.ToString(), ["name"] = name },
             Expires = DateTime.UtcNow.AddHours(8),
             SigningCredentials = new(key, SecurityAlgorithms.EcdsaSha256),
         })).AllowAnonymous();

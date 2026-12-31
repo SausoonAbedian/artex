@@ -16,7 +16,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231054038_AddUsers";
+    public override string LastMigrationId => "20261231064012_AddProjects";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,47 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Artex.Api.Data.Project", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedById")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("DeadlineOn")
+                    .HasColumnType("boolean");
+
+                b.Property<DateTime?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("DifficultyOn")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("EstimateOn")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("PriorityOn")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("TimeSpentOn")
+                    .HasColumnType("boolean");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CreatedById");
+
+                b.ToTable("Projects");
+            });
 
         modelBuilder.Entity("Artex.Api.Data.User", b =>
             {
@@ -39,6 +80,17 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("ArkosUserId");
 
                 b.ToTable("Users");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.Project", b =>
+            {
+                b.HasOne("Artex.Api.Data.User", "CreatedBy")
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("CreatedBy");
             });
 #pragma warning restore 612, 618
     }

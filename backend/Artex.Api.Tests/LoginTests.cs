@@ -14,6 +14,8 @@ namespace Artex.Api.Tests;
 
 public class LoginTests
 {
+    const string UserId = "0197f3c2-7a4e-7b61-9d3a-5c8e21f04b17";
+
     static WebApplicationFactory<Program> App(string environment) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment(environment));
 
@@ -30,16 +32,16 @@ public class LoginTests
 
     static async Task<string> Login(WebApplicationFactory<Program> app)
     {
-        var response = await app.CreateClient().PostAsync("/dev/login?userId=42&name=Ani", null);
+        var response = await app.CreateClient().PostAsync($"/dev/login?userId={UserId}&name=Ani", null);
         return await response.EnsureSuccessStatusCode().Content.ReadAsStringAsync();
     }
 
-    static string Token(SecurityKey? key, DateTime expires, string issuer = "arkos", string audience = "artex") =>
+    static string Token(SecurityKey? key, DateTime expires, string issuer = "arkos", string audience = "artex", string sub = UserId, string name = "Ani") =>
         new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
         {
             Issuer = issuer,
             Audience = audience,
-            Claims = new Dictionary<string, object> { ["sub"] = "42", ["name"] = "Ani" },
+            Claims = new Dictionary<string, object> { ["sub"] = sub, ["name"] = name },
             Expires = expires,
             SigningCredentials = key is null ? null : new(key, SecurityAlgorithms.EcdsaSha256),
         });
@@ -52,7 +54,7 @@ public class LoginTests
 
         Assert.Equal(HttpStatusCode.NotFound, await Call(app, token));
         var context = await app.Server.SendAsync(c => c.Request.Headers.Authorization = $"Bearer {token}");
-        Assert.Equal("42", context.User.FindFirst("sub")?.Value);
+        Assert.Equal(UserId, context.User.FindFirst("sub")?.Value);
         Assert.Equal("Ani", context.User.Identity?.Name);
     }
 
@@ -88,5 +90,19 @@ public class LoginTests
         Assert.Equal(HttpStatusCode.Unauthorized, await Call(app, Token(key, DateTime.UtcNow.AddHours(-1))));
         Assert.Equal(HttpStatusCode.Unauthorized, await Call(app, Token(key, later, issuer: "other")));
         Assert.Equal(HttpStatusCode.Unauthorized, await Call(app, Token(key, later, audience: "other")));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Call(app, Token(key, later, sub: "42")));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Call(app, Token(key, later, name: " ")));
+    }
+
+    [Theory]
+    [InlineData("userId=42&name=Ani")]
+    [InlineData("name=Ani")]
+    public async Task Development_login_needs_a_guid(string query)
+    {
+        await using var app = App("Development");
+
+        var response = await app.CreateClient().PostAsync($"/dev/login?{query}", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }
