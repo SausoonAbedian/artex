@@ -9,6 +9,8 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
     public DbSet<User> Users => Set<User>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
+    public DbSet<Document> Documents => Set<Document>();
+    public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
     public DbSet<HistoryRow> History => Set<HistoryRow>();
     public DbSet<AiModel> AiModels => Set<AiModel>();
     public DbSet<AiSetting> AiSettings => Set<AiSetting>();
@@ -19,7 +21,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         var time = DateTime.UtcNow;
         foreach (var entry in ChangeTracker.Entries().ToList())
         {
-            var itemType = entry.Entity switch { Project => "project", TaskItem => "task", _ => null };
+            var itemType = entry.Entity switch { Project => "project", TaskItem => "task", Document => "document", DocumentVersion => "documentVersion", _ => null };
             if (itemType is null || entry.State is not (EntityState.Added or EntityState.Modified)) continue;
             var isNew = entry.State == EntityState.Added;
             // One edit can also move the task: that makes two rows.
@@ -65,6 +67,13 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<TaskItem>().HasOne(t => t.Parent).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.AssignedTo).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.CreatedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Document>().HasQueryFilter(d => d.Project!.DeletedAt == null);
+        modelBuilder.Entity<DocumentVersion>().HasQueryFilter(v => v.Document!.Project!.DeletedAt == null);
+        modelBuilder.Entity<Document>().HasOne(d => d.Project).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<DocumentVersion>().HasOne(v => v.Document).WithMany(d => d.Versions).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<DocumentVersion>().HasOne(v => v.UploadedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<DocumentVersion>().HasIndex(v => new { v.DocumentId, v.Number }).IsUnique();
 
         modelBuilder.Entity<HistoryRow>().HasOne(h => h.User).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<HistoryRow>().HasIndex(h => new { h.ItemId, h.Time });

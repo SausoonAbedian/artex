@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Artex.Api.Data;
 using Artex.Api.Documents;
+using Azure.Storage.Blobs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -14,6 +15,14 @@ var builder = WebApplication.CreateBuilder(args);
 // Small pool: Arkos and Artex share the connection limit of one Azure server.
 builder.Services.AddDbContext<ArtexDbContext>(options => options.UseNpgsql(
     new NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("Artex")) { MaxPoolSize = 10 }.ConnectionString));
+
+builder.Services.AddSingleton(_ =>
+{
+    var blobs = new BlobContainerClient(builder.Configuration.GetConnectionString("Blobs"), builder.Configuration["BlobContainer"]);
+    // Staging and live get a container made beforehand: there Artex may only use its own.
+    if (builder.Environment.IsDevelopment()) blobs.CreateIfNotExists();
+    return blobs;
+});
 
 // Outside Development there is no key yet, so every token is rejected.
 var devKey = builder.Environment.IsDevelopment() ? DevLogin.CreateKey() : null;
@@ -76,5 +85,6 @@ if (devKey is not null) app.MapDevLogin(devKey);
 var api = app.MapGroup("").AddEndpointFilter(CurrentUser.Save);
 api.MapProjects();
 api.MapTasks();
+api.MapDocuments();
 
 app.Run();

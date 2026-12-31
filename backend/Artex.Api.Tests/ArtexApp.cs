@@ -6,24 +6,28 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Testcontainers.Azurite;
 using Testcontainers.PostgreSql;
 
 namespace Artex.Api.Tests;
 
-// All classes marked [Collection("database")] share one app and one throw-away PostgreSQL. Needs Docker running.
+// All classes marked [Collection("database")] share one app, one throw-away PostgreSQL and one throw-away Azurite. Needs Docker running.
 [CollectionDefinition("database")]
 public class DatabaseCollection : ICollectionFixture<ArtexApp>;
 
 public class ArtexApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer database = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private readonly AzuriteContainer blobs = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:3.38.0").Build();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseEnvironment("Development").UseSetting("ConnectionStrings:Artex", database.GetConnectionString());
+        builder.UseEnvironment("Development")
+            .UseSetting("ConnectionStrings:Artex", database.GetConnectionString())
+            .UseSetting("ConnectionStrings:Blobs", blobs.GetConnectionString());
 
     public async Task InitializeAsync()
     {
-        await database.StartAsync();
+        await Task.WhenAll(database.StartAsync(), blobs.StartAsync());
         await Query(db => db.Database.MigrateAsync());
     }
 
@@ -31,6 +35,7 @@ public class ArtexApp : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         await database.DisposeAsync();
+        await blobs.DisposeAsync();
     }
 
     public async Task Query(Func<ArtexDbContext, Task> query)
