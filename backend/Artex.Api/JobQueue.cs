@@ -25,6 +25,10 @@ public class JobQueue(ArtexDbContext db)
     public async Task<bool> Finish(Job job, string? error, CancellationToken cancel) =>
         await Set(Mine(job), error, cancel) == 1;
 
+    // The same question halfway the job. Inside a transaction the answer holds until the end of it.
+    public async Task<bool> IsStillMine(Job job, CancellationToken cancel) =>
+        await Mine(job).IgnoreQueryFilters().ExecuteUpdateAsync(set => set.SetProperty(j => j.Status, JobStatus.Running), cancel) == 1;
+
     public Task TryLater(Job job, TimeSpan wait, CancellationToken cancel) =>
         Mine(job).IgnoreQueryFilters().ExecuteUpdateAsync(set => set
             .SetProperty(j => j.Status, JobStatus.Waiting)

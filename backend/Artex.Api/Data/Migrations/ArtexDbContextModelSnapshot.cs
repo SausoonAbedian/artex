@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231073031_AddJobRetries";
+    public override string LastMigrationId => "20261231075310_AddDuplicateChoice";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -152,6 +152,9 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("DocumentVersionId")
                     .HasColumnType("uuid");
 
+                b.Property<bool>("DuplicatesChecked")
+                    .HasColumnType("boolean");
+
                 b.Property<Guid>("ProjectId")
                     .HasColumnType("uuid");
 
@@ -202,6 +205,9 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateOnly?>("Deadline")
                     .HasColumnType("date");
 
+                b.Property<DateTime?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("Description")
                     .IsRequired()
                     .HasColumnType("text");
@@ -209,8 +215,20 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("Difficulty")
                     .HasColumnType("integer");
 
+                b.Property<int?>("DuplicateChoice")
+                    .HasColumnType("integer");
+
                 b.Property<decimal?>("EstimateHours")
                     .HasColumnType("numeric");
+
+                b.Property<Guid?>("LooksLikeTaskId")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("MatchCertainty")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MatchReason")
+                    .HasColumnType("text");
 
                 b.Property<Guid?>("ParentId")
                     .HasColumnType("uuid");
@@ -218,7 +236,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("Priority")
                     .HasColumnType("integer");
 
-                b.Property<int>("SourceLine")
+                b.Property<int?>("SourceLine")
                     .HasColumnType("integer");
 
                 b.Property<string>("Title")
@@ -228,6 +246,8 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("BatchId");
+
+                b.HasIndex("LooksLikeTaskId");
 
                 b.HasIndex("ParentId");
 
@@ -589,12 +609,19 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
+                b.HasOne("Artex.Api.Data.TaskItem", "LooksLikeTask")
+                    .WithMany()
+                    .HasForeignKey("LooksLikeTaskId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Artex.Api.Data.DraftTask", "Parent")
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("Batch");
+
+                b.Navigation("LooksLikeTask");
 
                 b.Navigation("Parent");
             });
