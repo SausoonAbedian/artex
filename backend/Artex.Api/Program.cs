@@ -87,5 +87,6 @@ api.MapProjects();
 api.MapTasks();
 api.MapDocuments();
 api.MapTaskLinks();
+api.MapTimeEntries();
 
 app.Run();
