@@ -72,25 +72,63 @@ public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : Ba
         var db = services.GetRequiredService<ArtexDbContext>();
         var version = await db.DocumentVersions.Include(v => v.Document!.Project).SingleOrDefaultAsync(v => v.Id == job.DocumentVersionId, cancel)
             ?? throw new JobException("The project was deleted.");
+        // An earlier try may have saved the drafts already. They are paid for, so only the duplicate check is left.
+        var batch = await db.DraftBatches.Include(b => b.Tasks).SingleOrDefaultAsync(b => b.DocumentVersionId == version.Id, cancel)
+            ?? await Draft(services, queue, job, version, cancel);
+        var matches = batch is null ? [] : await FindDuplicates(services, batch, cancel);
+
+        // From here on nothing cancels: the answer is paid for. The job and what it found are saved together or not at all.
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+        // Without this, a person who edits the drafts at this moment could make the save fail, and the answer would be lost.
+        if (batch is not null) await Drafts.LockProject(db, batch.Id, CancellationToken.None);
+        if (!await queue.Finish(job, null, CancellationToken.None)) return;
+        if (batch is not null)
+        {
+            foreach (var (draftId, taskId, certainty, reason) in matches)
+            {
+                await db.DraftTasks.Where(t => t.Id == draftId).ExecuteUpdateAsync(set => set
+                    .SetProperty(t => t.LooksLikeTaskId, taskId)
+                    .SetProperty(t => t.MatchCertainty, certainty)
+                    .SetProperty(t => t.MatchReason, reason), CancellationToken.None);
+            }
+            await db.DraftBatches.Where(b => b.Id == batch.Id).ExecuteUpdateAsync(set => set.SetProperty(b => b.DuplicatesChecked, true), CancellationToken.None);
+        }
+        await transaction.CommitAsync(CancellationToken.None);
+    }
+
+    // Null when there is nothing to draft, or when the job is no longer this worker's.
+    static async Task<DraftBatch?> Draft(IServiceProvider services, JobQueue queue, Job job, DocumentVersion version, CancellationToken cancel)
+    {
         await using var file = await DocumentEndpoints.Blob(services.GetRequiredService<BlobContainerClient>(), version.Id).OpenReadAsync(cancellationToken: cancel);
         var text = await DocumentText.ExtractAsync(file, version.FileType, cancel);
         if (text.Length > Ai.MaxCharacters) throw new JobException($"The document is too long for the AI: it has more than {Ai.MaxCharacters} characters of text.");
+        var db = services.GetRequiredService<ArtexDbContext>();
         var ai = services.GetRequiredService<Ai>();
         if (job.HasRequirements is null)
         {
             job.HasRequirements = await ai.HasRequirements(text, cancel);
             await db.AiJobs.Where(j => j.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(j => j.HasRequirements, job.HasRequirements), CancellationToken.None);
         }
+        if (!job.HasRequirements.Value) return null;
         var project = version.Document!.Project!;
-        var batch = job.HasRequirements.Value
-            ? Drafting.ToBatch(await ai.Draft(text, project, cancel), project, version.Id, lines: text.Count(c => c == '\n'))
-            : null;
+        var batch = Drafting.ToBatch(await ai.Draft(text, project, cancel), project, version.Id, lines: text.Count(c => c == '\n'));
 
-        // From here on nothing cancels: the answer is paid for. The job and its drafts are saved together or not at all.
+        // Nothing cancels here either.
         await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
-        if (!await queue.Finish(job, null, CancellationToken.None)) return;
-        if (batch is not null) db.Add(batch);
+        if (!await queue.IsStillMine(job, CancellationToken.None)) return null;
+        db.Add(batch);
         await db.SaveWithHistory(job.CreatedById, CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
+        return batch;
+    }
+
+    static async Task<List<Duplicate>> FindDuplicates(IServiceProvider services, DraftBatch batch, CancellationToken cancel)
+    {
+        var tasks = await services.GetRequiredService<ArtexDbContext>().Tasks.Where(t => t.ProjectId == batch.ProjectId)
+            .OrderBy(t => t.Id).Select(t => new TitleInTree(t.Id, t.ParentId, t.Title)).ToListAsync(cancel);
+        // Nothing to compare, nothing to pay.
+        if (tasks.Count == 0 || batch.Tasks.Count == 0) return [];
+        var drafts = batch.Tasks.OrderBy(t => t.SourceLine).ThenBy(t => t.Id).Select(t => new TitleInTree(t.Id, t.ParentId, t.Title)).ToList();
+        return Duplicates.Check(await services.GetRequiredService<Ai>().FindDuplicates(Duplicates.Number(drafts), Duplicates.Number(tasks), cancel), drafts, tasks);
     }
 }

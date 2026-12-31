@@ -27,7 +27,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         var time = DateTime.UtcNow;
         foreach (var entry in ChangeTracker.Entries().ToList())
         {
-            var itemType = entry.Entity switch { Project => "project", TaskItem => "task", TimeEntry => "time entry", Document => "document", DocumentVersion => "document version", DraftBatch => "draft batch", Job => "AI job", _ => null };
+            var itemType = entry.Entity switch { Project => "project", TaskItem => "task", TimeEntry => "time entry", Document => "document", DocumentVersion => "document version", DraftBatch => "draft batch", DraftTask draft when !IsFromAi(draft, entry.State) => "draft", Job => "AI job", _ => null };
             if (itemType is null || entry.State is not (EntityState.Added or EntityState.Modified)) continue;
             var isNew = entry.State == EntityState.Added;
             // One edit can also move the task: that makes two rows.
@@ -66,6 +66,9 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         }
         await SaveChangesAsync(cancel);
     }
+
+    // The row of the batch covers the drafts that the AI made. After that, each change has its own row.
+    static bool IsFromAi(DraftTask draft, EntityState state) => state == EntityState.Added && draft.SourceLine is not null;
 
     static string ActionOf(PropertyEntry property) => property.Metadata.Name switch
     {
@@ -113,14 +116,16 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<Job>().HasOne(j => j.CreatedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Job>().HasIndex(j => j.Status);
 
+        // A removed draft is only hidden.
         modelBuilder.Entity<DraftBatch>().HasQueryFilter(b => b.Project!.DeletedAt == null);
-        modelBuilder.Entity<DraftTask>().HasQueryFilter(t => t.Batch!.Project!.DeletedAt == null);
-        modelBuilder.Entity<DraftLink>().HasQueryFilter(l => l.FromDraft!.Batch!.Project!.DeletedAt == null);
+        modelBuilder.Entity<DraftTask>().HasQueryFilter(t => t.DeletedAt == null && t.Batch!.Project!.DeletedAt == null);
+        modelBuilder.Entity<DraftLink>().HasQueryFilter(l => l.FromDraft!.DeletedAt == null && l.ToDraft!.DeletedAt == null && l.FromDraft.Batch!.Project!.DeletedAt == null);
         modelBuilder.Entity<DraftBatch>().HasOne(b => b.Project).WithMany().OnDelete(DeleteBehavior.Restrict);
         // One to one, so the database refuses a second batch for the same file.
         modelBuilder.Entity<DraftBatch>().HasOne(b => b.DocumentVersion).WithOne(v => v.DraftBatch).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftTask>().HasOne(t => t.Batch).WithMany(b => b.Tasks).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftTask>().HasOne(t => t.Parent).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<DraftTask>().HasOne(t => t.LooksLikeTask).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftLink>().HasOne(l => l.FromDraft).WithMany(t => t.Links).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftLink>().HasOne(l => l.ToDraft).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftLink>().HasIndex(l => new { l.FromDraftId, l.ToDraftId, l.Type }).IsUnique();
