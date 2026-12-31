@@ -14,7 +14,8 @@ public class FakeAi : IChatClient
     public void Reset()
     {
         Calls.Clear();
-        Answer = (_, _) => Task.FromResult(Text("""{"hasRequirements":true}"""));
+        Answer = (options, _) => Task.FromResult(Text(options.ModelId == Haiku ? """{"hasRequirements":true}"""
+            : """{"tasks":[{"number":1,"parent":null,"title":"Build the shop","description":"","line":1,"blockedBy":[],"relatedTo":[]}]}"""));
     }
 
     public static ChatResponse Text(string text, string reason = "stop") => new(new ChatMessage(ChatRole.Assistant, text)) { FinishReason = new(reason) };

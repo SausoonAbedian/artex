@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Artex.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,9 +22,9 @@ public abstract class JobTestBase(ArtexApp app) : IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    protected static async Task<(Guid Project, Guid Job)> Upload(HttpClient client, byte[] file)
+    protected static async Task<(Guid Project, Guid Job)> Upload(HttpClient client, byte[] file, string newProject = """{"name":"Shop"}""")
     {
-        var project = await DocumentTests.NewProject(client);
+        var project = (await client.PostAsync("/projects", new StringContent(newProject, Encoding.UTF8, "application/json")).Read()).Id();
         var document = await DocumentTests.Upload(client, $"/projects/{project}/documents", "scope.docx", file).Read();
         return (project, document.GetProperty("versions")[0].GetProperty("jobId").GetGuid());
     }

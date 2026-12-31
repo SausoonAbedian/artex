@@ -24,4 +24,5 @@ public class DocumentVersion
     public User? UploadedBy { get; set; }
     public required DateTime UploadedAt { get; set; }
     public List<Job> Jobs { get; set; } = [];
+    public DraftBatch? DraftBatch { get; set; }
 }

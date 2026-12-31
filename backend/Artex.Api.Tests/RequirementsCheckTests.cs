@@ -61,7 +61,7 @@ public class RequirementsCheckTests(ArtexApp app) : JobTestBase(app)
 
         await Worker.RunNext(default);
 
-        Assert.Equal(("Failed", "The AI gave no usable answer.", 1), await State(client, job));
+        Assert.Equal(("Failed", "The AI gave no usable answer: it is cut off, refused or not in the asked form.", 1), await State(client, job));
         Assert.Null(await Found(client, job));
     }
 
@@ -121,19 +121,20 @@ public class RequirementsCheckTests(ArtexApp app) : JobTestBase(app)
         var client = await App.SignIn();
         foreach (var answer in new Func<ChatResponse>[]
         {
-            () => FakeAi.Text("""{"hasRequirements":true}"""),
             () => FakeAi.Text("secret"),
+            () => FakeAi.Text("""{"tasks":[{"number":1,"parent":2,"title":"secret","description":"secret","line":1,"blockedBy":[],"relatedTo":[]}]}"""),
             () => throw new InvalidOperationException("secret"),
         })
         {
-            App.Ai.Answer = (_, _) => Task.FromResult(answer());
+            App.Ai.Answer = (options, _) => Task.FromResult(options.ModelId == FakeAi.Haiku ? FakeAi.Text("""{"hasRequirements":true}""") : answer());
             await Upload(client, Scope);
             await worker.RunNext(default);
         }
 
         var text = string.Join('\n', log.Lines);
         Assert.Contains("AI call: RequirementsCheck with claude-haiku-5-5 took", text);
-        Assert.Contains("failed: InvalidOperationException", text);
+        Assert.Contains("a parent does not exist. JobException", text);
+        Assert.Contains("worked on this document. InvalidOperationException", text);
         Assert.DoesNotContain("secret", text);
     }
 

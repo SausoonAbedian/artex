@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231072201_AddRequirementsCheck";
+    public override string LastMigrationId => "20261231072736_AddDrafts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -138,6 +138,100 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("DocumentVersions");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DraftBatch", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("DocumentVersionId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DocumentVersionId")
+                    .IsUnique();
+
+                b.HasIndex("ProjectId");
+
+                b.ToTable("DraftBatches");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DraftLink", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("FromDraftId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ToDraftId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Type")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ToDraftId");
+
+                b.HasIndex("FromDraftId", "ToDraftId", "Type")
+                    .IsUnique();
+
+                b.ToTable("DraftLinks");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DraftTask", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BatchId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("Deadline")
+                    .HasColumnType("date");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int?>("Difficulty")
+                    .HasColumnType("integer");
+
+                b.Property<decimal?>("EstimateHours")
+                    .HasColumnType("numeric");
+
+                b.Property<Guid?>("ParentId")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("Priority")
+                    .HasColumnType("integer");
+
+                b.Property<int>("SourceLine")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BatchId");
+
+                b.HasIndex("ParentId");
+
+                b.ToTable("DraftTasks");
             });
 
         modelBuilder.Entity("Artex.Api.Data.HistoryRow", b =>
@@ -446,6 +540,62 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("UploadedBy");
             });
 
+        modelBuilder.Entity("Artex.Api.Data.DraftBatch", b =>
+            {
+                b.HasOne("Artex.Api.Data.DocumentVersion", "DocumentVersion")
+                    .WithOne("DraftBatch")
+                    .HasForeignKey("Artex.Api.Data.DraftBatch", "DocumentVersionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.Project", "Project")
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("DocumentVersion");
+
+                b.Navigation("Project");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DraftLink", b =>
+            {
+                b.HasOne("Artex.Api.Data.DraftTask", "FromDraft")
+                    .WithMany("Links")
+                    .HasForeignKey("FromDraftId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.DraftTask", "ToDraft")
+                    .WithMany()
+                    .HasForeignKey("ToDraftId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("FromDraft");
+
+                b.Navigation("ToDraft");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DraftTask", b =>
+            {
+                b.HasOne("Artex.Api.Data.DraftBatch", "Batch")
+                    .WithMany("Tasks")
+                    .HasForeignKey("BatchId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.DraftTask", "Parent")
+                    .WithMany()
+                    .HasForeignKey("ParentId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Batch");
+
+                b.Navigation("Parent");
+            });
+
         modelBuilder.Entity("Artex.Api.Data.HistoryRow", b =>
             {
                 b.HasOne("Artex.Api.Data.User", "User")
@@ -572,7 +722,19 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Artex.Api.Data.DocumentVersion", b =>
             {
+                b.Navigation("DraftBatch");
+
                 b.Navigation("Jobs");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DraftBatch", b =>
+            {
+                b.Navigation("Tasks");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.DraftTask", b =>
+            {
+                b.Navigation("Links");
             });
 #pragma warning restore 612, 618
     }
