@@ -11,6 +11,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
+    public DbSet<Job> AiJobs => Set<Job>();
     public DbSet<TaskLink> TaskLinks => Set<TaskLink>();
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     public DbSet<HistoryRow> History => Set<HistoryRow>();
@@ -101,6 +102,11 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<DocumentVersion>().HasOne(v => v.Document).WithMany(d => d.Versions).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DocumentVersion>().HasOne(v => v.UploadedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DocumentVersion>().HasIndex(v => new { v.DocumentId, v.Number }).IsUnique();
+
+        modelBuilder.Entity<Job>().HasQueryFilter(j => j.DocumentVersion!.Document!.Project!.DeletedAt == null);
+        modelBuilder.Entity<Job>().HasOne(j => j.DocumentVersion).WithMany(v => v.Jobs).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Job>().HasOne(j => j.CreatedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Job>().HasIndex(j => j.Status);
 
         modelBuilder.Entity<TaskLink>().HasQueryFilter(l => l.FromTask!.Project!.DeletedAt == null);
         modelBuilder.Entity<TaskLink>().HasOne(l => l.FromTask).WithMany().OnDelete(DeleteBehavior.Restrict);

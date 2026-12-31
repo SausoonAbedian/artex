@@ -133,7 +133,7 @@ public class DocumentTextTests
     private static string Word(string body) =>
         $"<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}</w:body></w:document>";
 
-    private static byte[] Docx(string body, params (string, string)[] more) => Zip([Rels, ("word/document.xml", Word(body)), .. more]);
+    internal static byte[] Docx(string body, params (string, string)[] more) => Zip([Rels, ("word/document.xml", Word(body)), .. more]);
 
     private static byte[] Zip(params (string, string)[] entries)
     {

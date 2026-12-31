@@ -23,4 +23,5 @@ public class DocumentVersion
     public required Guid UploadedById { get; set; }
     public User? UploadedBy { get; set; }
     public required DateTime UploadedAt { get; set; }
+    public List<Job> Jobs { get; set; } = [];
 }

@@ -1,0 +1,24 @@
+using System.Text.Json.Serialization;
+
+namespace Artex.Api.Data;
+
+// Saved as numbers: add a new value only at the end.
+[JsonConverter(typeof(JsonStringEnumConverter<JobStatus>))]
+public enum JobStatus { Waiting, Running, Done, Failed }
+
+// The AI work on one uploaded file. The table is also the queue; only JobQueue may know that.
+public class Job
+{
+    public Guid Id { get; set; }
+    public Guid DocumentVersionId { get; set; }
+    public DocumentVersion? DocumentVersion { get; set; }
+    public JobStatus Status { get; set; }
+    // For the user to read, so it never quotes the document or the AI.
+    public string? Error { get; set; }
+    public int Tries { get; set; }
+    public required Guid CreatedById { get; set; }
+    public User? CreatedBy { get; set; }
+    public required DateTime CreatedAt { get; set; }
+    public DateTime? StartedAt { get; set; }
+    public DateTime? FinishedAt { get; set; }
+}

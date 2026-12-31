@@ -1,0 +1,66 @@
+using Artex.Api.Data;
+using Artex.Api.Documents;
+using Azure.Storage.Blobs;
+using Microsoft.EntityFrameworkCore;
+
+/// <summary>The job cannot be done. The message is for the user and safe to log: it never quotes the document or the AI.</summary>
+class JobException(string message) : Exception(message);
+
+// shortcut: one job at a time in each copy of the API; start more loops when jobs wait too long.
+public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : BackgroundService
+{
+    public static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(20);
+    public const string Interrupted = "Artex was restarted while it worked on this document.";
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        while (true)
+        {
+            var pause = TimeSpan.FromSeconds(2);
+            try
+            {
+                if (await RunNext(stop)) continue;
+            }
+            // Without this, one lost database connection would stop the whole API.
+            catch (Exception e)
+            {
+                if (!stop.IsCancellationRequested) log.LogError(e, "The AI job queue cannot be reached");
+                pause = TimeSpan.FromSeconds(30);
+            }
+            await Task.Delay(pause, stop);
+        }
+    }
+
+    // False when no job is waiting.
+    public async Task<bool> RunNext(CancellationToken stop)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var queue = scope.ServiceProvider.GetRequiredService<JobQueue>();
+        if (await queue.Take(stop) is not { } job) return false;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(TimeLimit);
+        string? error = null;
+        try
+        {
+            await Run(scope.ServiceProvider, job, limit.Token);
+        }
+        catch (Exception e)
+        {
+            error = stop.IsCancellationRequested ? Interrupted : e is DocumentTextException or JobException ? e.Message : "Something went wrong while Artex worked on this document.";
+            // Not the message: it could quote the document.
+            log.LogWarning("AI job {JobId} failed: {Error}\n{StackTrace}", job.Id, e.GetType().Name, e.StackTrace);
+        }
+        // Also when the app is stopping: a job left as running would look alive.
+        await queue.Finish(job, error, CancellationToken.None);
+        return true;
+    }
+
+    static async Task Run(IServiceProvider services, Job job, CancellationToken cancel)
+    {
+        var version = await services.GetRequiredService<ArtexDbContext>().DocumentVersions.SingleOrDefaultAsync(v => v.Id == job.DocumentVersionId, cancel)
+            ?? throw new JobException("The project was deleted.");
+        await using var file = await DocumentEndpoints.Blob(services.GetRequiredService<BlobContainerClient>(), version.Id).OpenReadAsync(cancellationToken: cancel);
+        // The AI steps go here (#27, #28). Until then a job only finds out whether the file can be read.
+        await DocumentText.ExtractAsync(file, version.FileType, cancel);
+    }
+}
