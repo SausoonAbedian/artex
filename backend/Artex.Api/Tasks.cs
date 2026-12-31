@@ -47,10 +47,32 @@ public class TaskEdit : TaskFields
     public string? Title { get; init; }
 }
 
+public class StatusChange : IValidatableObject
+{
+    [EnumDataType(typeof(TaskItemStatus))]
+    public required TaskItemStatus Status { get; init; }
+    [PlainText, StringLength(500)]
+    public string? CancelReason { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (Status == TaskItemStatus.Cancelled && CancelReason is null) yield return new("A cancelled task needs a reason.", [nameof(CancelReason)]);
+        if (Status != TaskItemStatus.Cancelled && CancelReason is not null) yield return new("Only a cancelled task has a reason.", [nameof(CancelReason)]);
+    }
+}
+
+public class Supersede
+{
+    [Required, PlainText, StringLength(500)]
+    public required string Reason { get; init; }
+    public required Guid ReplacedById { get; init; }
+}
+
 public record TaskRef(Guid Id, string Title);
 
 public record TaskView(
     Guid Id, Guid ProjectId, Guid? ParentId, string Title, string Description, UserRef? AssignedTo,
+    TaskItemStatus Status, string? CancelReason, bool Accepted, string? SupersededReason, TaskRef? SupersededBy,
     decimal? EstimateHours, DateOnly? Deadline, Priority? Priority, Difficulty? Difficulty,
     UserRef CreatedBy, DateTime CreatedAt, decimal? TotalHours)
 {
@@ -66,6 +88,8 @@ static class Tasks
     static readonly Expression<Func<TaskItem, TaskView>> View = t => new(
         t.Id, t.ProjectId, t.ParentId, t.Title, t.Description,
         t.AssignedTo == null ? null : new(t.AssignedTo.ArkosUserId, t.AssignedTo.DisplayName),
+        t.Status, t.CancelReason, t.Accepted, t.SupersededReason,
+        t.SupersededBy == null ? null : new(t.SupersededBy.Id, t.SupersededBy.Title),
         t.Project!.EstimateOn ? t.EstimateHours : null,
         t.Project.DeadlineOn ? t.Deadline : null,
         t.Project.PriorityOn ? t.Priority : null,
@@ -109,12 +133,73 @@ static class Tasks
             return TypedResults.Ok(await Find(db, id, new(), cancel));
         });
 
+        api.MapPost("/tasks/{id:guid}/status", (Guid id, StatusChange input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
+            Change(db, id, user, task =>
+            {
+                task.Status = input.Status;
+                task.CancelReason = input.CancelReason;
+                if (input.Status != TaskItemStatus.Closed)
+                {
+                    // The work is open again or dropped, so nothing that was said about the finished work holds.
+                    task.Accepted = false;
+                    task.SupersededReason = null;
+                    task.SupersededById = null;
+                }
+                return Task.FromResult<(string, string)?>(null);
+            }, cancel));
+
+        api.MapPost("/tasks/{id:guid}/accept", (Guid id, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
+            Change(db, id, user, async task =>
+            {
+                if (task.Status is TaskItemStatus.Obsolete or TaskItemStatus.Cancelled) return ("Status", "An obsolete or cancelled task cannot be accepted.");
+                var children = db.Tasks.Where(t => t.ParentId == id);
+                if (!await children.AnyAsync(cancel)) return ("Children", "Only a task with children can be accepted.");
+                if (await children.AnyAsync(t => !t.Accepted && (t.Status == TaskItemStatus.New || t.Status == TaskItemStatus.InProgress), cancel))
+                {
+                    return ("Children", "Some children are not finished yet.");
+                }
+                task.Accepted = true;
+                return null;
+            }, cancel));
+
+        api.MapPost("/tasks/{id:guid}/supersede", (Guid id, Supersede input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
+            Change(db, id, user, async task =>
+            {
+                if (task.Status != TaskItemStatus.Closed) return ("Status", "Only a closed task can be superseded.");
+                if (input.ReplacedById == id || !await db.Tasks.AnyAsync(t => t.Id == input.ReplacedById && t.ProjectId == task.ProjectId, cancel))
+                {
+                    return (nameof(input.ReplacedById), "There is no such other task in this project.");
+                }
+                task.SupersededReason = input.Reason;
+                task.SupersededById = input.ReplacedById;
+                if (!await TaskLinks.Exists(db, id, LinkType.RelatedTo, input.ReplacedById, cancel))
+                {
+                    db.Add(new TaskLink { FromTaskId = id, ToTaskId = input.ReplacedById, Type = LinkType.RelatedTo });
+                }
+                return null;
+            }, cancel));
+
         api.MapGet("/tasks/{id:guid}/history", async Task<Results<Ok<Page<HistoryView>>, NotFound>> (Guid id, [AsParameters] PageQuery page, ArtexDbContext db, CancellationToken cancel) =>
             await db.Tasks.AnyAsync(t => t.Id == id, cancel)
                 ? TypedResults.Ok(await db.History.Where(h => h.ItemId == id).OrderByDescending(h => h.Time).ThenBy(h => h.Id)
                     .Select(h => new HistoryView(h.Id, new(h.User!.ArkosUserId, h.User.DisplayName), h.Time, h.Action, h.OldValue, h.NewValue))
                     .ToPage(page, cancel))
                 : TypedResults.NotFound());
+    }
+
+    // The change gives back the field and the message when it is not allowed.
+    static async Task<Results<Ok<TaskView>, NotFound, ValidationProblem>> Change(
+        ArtexDbContext db, Guid id, ClaimsPrincipal user, Func<TaskItem, Task<(string Field, string Message)?>> change, CancellationToken cancel)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        if (await LockProject(db, id, cancel) is null) return TypedResults.NotFound();
+        if (await change(await db.Tasks.SingleAsync(t => t.Id == id, cancel)) is var (field, message))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
+        }
+        await db.SaveWithHistory(user.Id(), cancel);
+        await transaction.CommitAsync(cancel);
+        return TypedResults.Ok(await Find(db, id, new(), cancel));
     }
 
     // The page counts for the children and for the links.

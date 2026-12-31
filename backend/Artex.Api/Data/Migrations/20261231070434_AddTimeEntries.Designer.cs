@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Artex.Api.Data.Migrations;
 
 [DbContext(typeof(ArtexDbContext))]
-[Migration("20261231070242_AddTimeEntries")]
-partial class _20261231070242_AddTimeEntries
+[Migration("20261231070434_AddTimeEntries")]
+partial class _20261231070434_AddTimeEntries
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -168,8 +168,14 @@ partial class _20261231070242_AddTimeEntries
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
+                b.Property<bool>("Accepted")
+                    .HasColumnType("boolean");
+
                 b.Property<Guid?>("AssignedToId")
                     .HasColumnType("uuid");
+
+                b.Property<string>("CancelReason")
+                    .HasColumnType("text");
 
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
@@ -199,6 +205,15 @@ partial class _20261231070242_AddTimeEntries
                 b.Property<Guid>("ProjectId")
                     .HasColumnType("uuid");
 
+                b.Property<int>("Status")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("SupersededById")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("SupersededReason")
+                    .HasColumnType("text");
+
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasColumnType("text");
@@ -212,6 +227,8 @@ partial class _20261231070242_AddTimeEntries
                 b.HasIndex("ParentId");
 
                 b.HasIndex("ProjectId");
+
+                b.HasIndex("SupersededById");
 
                 b.ToTable("Tasks");
             });
@@ -344,6 +361,11 @@ partial class _20261231070242_AddTimeEntries
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
+                b.HasOne("Artex.Api.Data.TaskItem", "SupersededBy")
+                    .WithMany()
+                    .HasForeignKey("SupersededById")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.Navigation("AssignedTo");
 
                 b.Navigation("CreatedBy");
@@ -351,6 +373,8 @@ partial class _20261231070242_AddTimeEntries
                 b.Navigation("Parent");
 
                 b.Navigation("Project");
+
+                b.Navigation("SupersededBy");
             });
 
         modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>

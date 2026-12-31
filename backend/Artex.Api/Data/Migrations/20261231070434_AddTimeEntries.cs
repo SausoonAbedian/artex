@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Artex.Api.Data.Migrations;
 
 /// <inheritdoc />
-public partial class _20261231070242_AddTimeEntries : Migration
+public partial class _20261231070434_AddTimeEntries : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
