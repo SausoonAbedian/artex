@@ -5,6 +5,7 @@ namespace Artex.Api.Data;
 public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
+    public DbSet<Project> Projects => Set<Project>();
     public DbSet<AiModel> AiModels => Set<AiModel>();
     public DbSet<AiSetting> AiSettings => Set<AiSetting>();
 
@@ -13,6 +14,10 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         // Arkos makes this ID, so the database context must never make one up.
         modelBuilder.Entity<User>().HasKey(u => u.ArkosUserId);
         modelBuilder.Entity<User>().Property(u => u.ArkosUserId).ValueGeneratedNever();
+
+        // A deleted project is only hidden.
+        modelBuilder.Entity<Project>().HasQueryFilter(p => p.DeletedAt == null);
+        modelBuilder.Entity<Project>().HasOne(p => p.CreatedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
 
         var haiku = new AiModel { Id = new("019b7281-6c00-7a51-9c1e-5d0b6f3a2e01"), Name = "claude-haiku-5-5" };
         var sonnet = new AiModel { Id = new("019b7281-6c00-7a51-9c1e-5d0b6f3a2e02"), Name = "claude-sonnet-5-6" };

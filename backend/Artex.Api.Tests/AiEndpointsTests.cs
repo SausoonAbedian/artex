@@ -39,7 +39,7 @@ public class AiEndpointsTests(WebApplicationFactory<Program> factory) : IClassFi
     public async Task Bad_input_is_rejected(string method, string path, string? json)
     {
         var client = app.CreateClient();
-        var login = await client.PostAsync("/dev/login?userId=42&name=Ani", null);
+        var login = await client.PostAsync("/dev/login?userId=0197f3c2-7a4e-7b61-9d3a-5c8e21f04b17&name=Ani", null);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await login.Content.ReadAsStringAsync());
 
         var response = await client.SendAsync(new(new(method), path)
