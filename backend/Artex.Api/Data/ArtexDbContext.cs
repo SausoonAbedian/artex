@@ -9,6 +9,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
     public DbSet<User> Users => Set<User>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
+    public DbSet<TaskLink> TaskLinks => Set<TaskLink>();
     public DbSet<HistoryRow> History => Set<HistoryRow>();
     public DbSet<AiModel> AiModels => Set<AiModel>();
     public DbSet<AiSetting> AiSettings => Set<AiSetting>();
@@ -34,6 +35,25 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
                     Action = change.Key,
                     OldValue = isNew ? null : ToJson(change, p => p.OriginalValue),
                     NewValue = ToJson(change, p => p.CurrentValue),
+                });
+            }
+        }
+        foreach (var entry in ChangeTracker.Entries<TaskLink>().Where(e => e.State is EntityState.Added or EntityState.Deleted).ToList())
+        {
+            var (link, added) = (entry.Entity, entry.State == EntityState.Added);
+            // Both tasks show the link, so both get a row.
+            foreach (var (taskId, otherId) in new[] { (link.FromTaskId, link.ToTaskId), (link.ToTaskId, link.FromTaskId) })
+            {
+                var field = JsonNamingPolicy.CamelCase.ConvertName(link.SideOf(taskId).ToString());
+                History.Add(new()
+                {
+                    UserId = userId,
+                    Time = time,
+                    ItemType = "task",
+                    ItemId = taskId,
+                    Action = added ? "linked" : "unlinked",
+                    OldValue = JsonSerializer.SerializeToElement(new Dictionary<string, Guid?> { [field] = added ? null : otherId }),
+                    NewValue = JsonSerializer.SerializeToElement(new Dictionary<string, Guid?> { [field] = added ? otherId : null }),
                 });
             }
         }
@@ -71,6 +91,11 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<TaskItem>().HasOne(t => t.SupersededBy).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.AssignedTo).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.CreatedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<TaskLink>().HasQueryFilter(l => l.FromTask!.Project!.DeletedAt == null);
+        modelBuilder.Entity<TaskLink>().HasOne(l => l.FromTask).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<TaskLink>().HasOne(l => l.ToTask).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<TaskLink>().HasIndex(l => new { l.FromTaskId, l.ToTaskId, l.Type }).IsUnique();
 
         modelBuilder.Entity<HistoryRow>().HasOne(h => h.User).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<HistoryRow>().HasIndex(h => new { h.ItemId, h.Time });
