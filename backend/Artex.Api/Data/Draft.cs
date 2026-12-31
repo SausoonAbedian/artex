@@ -1,4 +1,10 @@
+using System.Text.Json.Serialization;
+
 namespace Artex.Api.Data;
+
+// Saved as numbers: add a new value only at the end.
+[JsonConverter(typeof(JsonStringEnumConverter<MatchCertainty>))]
+public enum MatchCertainty { SameTask, MaybeRelated }
 
 // What the AI drafted from one uploaded file. Drafts are no tasks until a person approves the batch.
 public class DraftBatch
@@ -9,6 +15,8 @@ public class DraftBatch
     public required Guid DocumentVersionId { get; set; }
     public DocumentVersion? DocumentVersion { get; set; }
     public required DateTime CreatedAt { get; set; }
+    // False while the check is still to come, and when it failed: then a draft without a mark says nothing.
+    public bool DuplicatesChecked { get; set; }
     public List<DraftTask> Tasks { get; set; } = [];
 }
 
@@ -28,6 +36,12 @@ public class DraftTask
     public DateOnly? Deadline { get; set; }
     public Priority? Priority { get; set; }
     public Difficulty? Difficulty { get; set; }
+
+    // The duplicate check sets all three or none.
+    public Guid? LooksLikeTaskId { get; set; }
+    public TaskItem? LooksLikeTask { get; set; }
+    public MatchCertainty? MatchCertainty { get; set; }
+    public string? MatchReason { get; set; }
 
     public List<DraftLink> Links { get; set; } = [];
 }
