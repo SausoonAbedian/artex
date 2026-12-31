@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -70,6 +70,15 @@ public partial class _20261231081251_AddApproval : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // Without these columns an approved batch looks unapproved, and approving it again would make its tasks twice.
+        migrationBuilder.Sql("""
+            DO $$ BEGIN
+                IF EXISTS (SELECT 1 FROM "DraftBatches" WHERE "ApprovedAt" IS NOT NULL) THEN
+                    RAISE EXCEPTION 'This migration cannot be rolled back: some batches are approved.';
+                END IF;
+            END $$;
+            """);
+
         migrationBuilder.DropForeignKey(
             name: "FK_DraftBatches_Users_ApprovedById",
             table: "DraftBatches");
