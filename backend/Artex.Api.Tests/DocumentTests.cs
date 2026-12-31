@@ -38,7 +38,7 @@ public class DocumentTests(ArtexApp app)
         Assert.Equal(Pdf, await file.Content.ReadAsByteArrayAsync());
         Assert.Equal("application/pdf", file.Content.Headers.ContentType!.MediaType);
         Assert.Equal(("attachment", "Պահանջներ v1.PDF"), (file.Content.Headers.ContentDisposition!.DispositionType, file.Content.Headers.ContentDisposition.FileNameStar));
-        await app.Query(async db => Assert.Equal(["document", "documentVersion"],
+        await app.Query(async db => Assert.Equal(["document", "document version"],
             await db.History.Where(h => h.ItemId == list[1].Id() || h.ItemId == version.Id()).Select(h => h.ItemType).Order().ToListAsync()));
     }
 
