@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Artex.Api.Data.Migrations;
 
 [DbContext(typeof(ArtexDbContext))]
-[Migration("20261231065555_AddTimeEntries")]
-partial class _20261231065555_AddTimeEntries
+[Migration("20261231065612_AddTaskLinks")]
+partial class _20261231065612_AddTaskLinks
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -216,38 +216,29 @@ partial class _20261231065555_AddTimeEntries
                 b.ToTable("Tasks");
             });
 
-        modelBuilder.Entity("Artex.Api.Data.TimeEntry", b =>
+        modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
-                b.Property<DateTime?>("DeletedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<decimal>("Hours")
-                    .HasPrecision(4, 2)
-                    .HasColumnType("numeric(4,2)");
-
-                b.Property<DateTime>("LoggedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("TaskId")
+                b.Property<Guid>("FromTaskId")
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("UserId")
+                b.Property<Guid>("ToTaskId")
                     .HasColumnType("uuid");
 
-                b.Property<DateOnly>("WorkDate")
-                    .HasColumnType("date");
+                b.Property<int>("Type")
+                    .HasColumnType("integer");
 
                 b.HasKey("Id");
 
-                b.HasIndex("TaskId");
+                b.HasIndex("ToTaskId");
 
-                b.HasIndex("UserId");
+                b.HasIndex("FromTaskId", "ToTaskId", "Type")
+                    .IsUnique();
 
-                b.ToTable("TimeEntries");
+                b.ToTable("TaskLinks");
             });
 
         modelBuilder.Entity("Artex.Api.Data.User", b =>
@@ -328,23 +319,23 @@ partial class _20261231065555_AddTimeEntries
                 b.Navigation("Project");
             });
 
-        modelBuilder.Entity("Artex.Api.Data.TimeEntry", b =>
+        modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>
             {
-                b.HasOne("Artex.Api.Data.TaskItem", "Task")
+                b.HasOne("Artex.Api.Data.TaskItem", "FromTask")
                     .WithMany()
-                    .HasForeignKey("TaskId")
+                    .HasForeignKey("FromTaskId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
-                b.HasOne("Artex.Api.Data.User", "User")
+                b.HasOne("Artex.Api.Data.TaskItem", "ToTask")
                     .WithMany()
-                    .HasForeignKey("UserId")
+                    .HasForeignKey("ToTaskId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
-                b.Navigation("Task");
+                b.Navigation("FromTask");
 
-                b.Navigation("User");
+                b.Navigation("ToTask");
             });
 #pragma warning restore 612, 618
     }

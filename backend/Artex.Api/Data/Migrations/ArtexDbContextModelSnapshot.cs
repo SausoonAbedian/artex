@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231065555_AddTimeEntries";
+    public override string LastMigrationId => "20261231070242_AddTimeEntries";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -218,6 +218,31 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Tasks");
             });
 
+        modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("FromTaskId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ToTaskId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Type")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ToTaskId");
+
+                b.HasIndex("FromTaskId", "ToTaskId", "Type")
+                    .IsUnique();
+
+                b.ToTable("TaskLinks");
+            });
+
         modelBuilder.Entity("Artex.Api.Data.TimeEntry", b =>
             {
                 b.Property<Guid>("Id")
@@ -328,6 +353,25 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Parent");
 
                 b.Navigation("Project");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>
+            {
+                b.HasOne("Artex.Api.Data.TaskItem", "FromTask")
+                    .WithMany()
+                    .HasForeignKey("FromTaskId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.TaskItem", "ToTask")
+                    .WithMany()
+                    .HasForeignKey("ToTaskId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("FromTask");
+
+                b.Navigation("ToTask");
             });
 
         modelBuilder.Entity("Artex.Api.Data.TimeEntry", b =>
