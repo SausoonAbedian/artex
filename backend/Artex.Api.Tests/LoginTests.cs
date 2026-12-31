@@ -20,7 +20,7 @@ public class LoginTests
     static SecurityKey? TrustedKey(WebApplicationFactory<Program> app) =>
         app.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get("Bearer").TokenValidationParameters.IssuerSigningKey;
 
-    // No protected endpoint exists yet: an unknown path answers 404 to a valid token and 401 to anything else.
+    // An unknown path answers 404 to a valid token and 401 to anything else.
     static async Task<HttpStatusCode> Call(WebApplicationFactory<Program> app, string? token)
     {
         var client = app.CreateClient();

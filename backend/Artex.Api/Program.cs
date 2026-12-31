@@ -25,6 +25,7 @@ builder.Services.AddProblemDetails();
 // In Development a bad request throws by default, and the logged exception quotes the value the client sent.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddOpenApi();
+builder.Services.AddValidation();
 
 var app = builder.Build();
 
@@ -57,6 +58,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/", () => "Hello World!").AllowAnonymous();
+app.MapAiEndpoints();
 if (devKey is not null) app.MapDevLogin(devKey);
 
 app.Run();

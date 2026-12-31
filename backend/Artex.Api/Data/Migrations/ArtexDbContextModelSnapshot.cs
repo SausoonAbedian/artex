@@ -16,7 +16,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231054038_AddUsers";
+    public override string LastMigrationId => "20261231063915_AddAiModelsAndSettings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,63 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Artex.Api.Data.AiModel", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("AiModels");
+
+                b.HasData(
+                    new
+                    {
+                        Id = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e01"),
+                        Name = "claude-haiku-5-5"
+                    },
+                    new
+                    {
+                        Id = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e02"),
+                        Name = "claude-sonnet-5-6"
+                    });
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.AiSetting", b =>
+            {
+                b.Property<string>("Job")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("ModelId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Job");
+
+                b.HasIndex("ModelId");
+
+                b.ToTable("AiSettings");
+
+                b.HasData(
+                    new
+                    {
+                        Job = "RequirementsCheck",
+                        ModelId = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e01")
+                    },
+                    new
+                    {
+                        Job = "Drafting",
+                        ModelId = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e02")
+                    });
+            });
 
         modelBuilder.Entity("Artex.Api.Data.User", b =>
             {
@@ -39,6 +96,15 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("ArkosUserId");
 
                 b.ToTable("Users");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.AiSetting", b =>
+            {
+                b.HasOne("Artex.Api.Data.AiModel", null)
+                    .WithMany()
+                    .HasForeignKey("ModelId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }
