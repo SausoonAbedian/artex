@@ -7,7 +7,8 @@ using Artex.Api.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
-public abstract class TaskFields
+// What a task and a draft of a task have in common.
+public abstract class DraftFields
 {
     readonly HashSet<string> sent = [];
 
@@ -16,7 +17,6 @@ public abstract class TaskFields
 
     // These can be emptied with null, so an edit must tell null from left out.
     public Guid? ParentId { get; init => field = Sent(value); }
-    public Guid? AssignedToId { get; init => field = Sent(value); }
     [Range(0, 100_000)]
     public decimal? EstimateHours { get; init => field = Sent(value); }
     public DateOnly? Deadline { get; init => field = Sent(value); }
@@ -27,11 +27,16 @@ public abstract class TaskFields
 
     public bool Has(string property) => sent.Contains(property);
 
-    T Sent<T>(T value, [CallerMemberName] string property = "")
+    protected T Sent<T>(T value, [CallerMemberName] string property = "")
     {
         sent.Add(property);
         return value;
     }
+}
+
+public abstract class TaskFields : DraftFields
+{
+    public Guid? AssignedToId { get; init => field = Sent(value); }
 }
 
 public class NewTask : TaskFields
@@ -289,7 +294,7 @@ static class Tasks
         if (input.Has(nameof(input.Difficulty))) task.Difficulty = input.Difficulty;
     }
 
-    static async Task<ValidationProblem?> Problems(ArtexDbContext db, TaskFields input, Project project, Guid? taskId, CancellationToken cancel)
+    public static Dictionary<string, string[]> FieldsThatAreOff(DraftFields input, Project project)
     {
         var errors = new Dictionary<string, string[]>();
         // Nobody can see a field that is off, so a change to it, even to null, would go unnoticed.
@@ -301,6 +306,12 @@ static class Tasks
         {
             if (!on && input.Has(field)) errors[field] = ["This field is switched off in the project."];
         }
+        return errors;
+    }
+
+    static async Task<ValidationProblem?> Problems(ArtexDbContext db, TaskFields input, Project project, Guid? taskId, CancellationToken cancel)
+    {
+        var errors = FieldsThatAreOff(input, project);
         if (input.AssignedToId is { } person && !await db.Users.AnyAsync(u => u.ArkosUserId == person, cancel))
         {
             errors[nameof(input.AssignedToId)] = ["There is no such user."];

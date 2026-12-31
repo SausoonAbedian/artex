@@ -29,7 +29,9 @@ public class DraftTask
     public DraftTask? Parent { get; set; }
     public required string Title { get; set; }
     public required string Description { get; set; }
-    public required int SourceLine { get; set; }
+    // Empty for a draft that a person added.
+    public int? SourceLine { get; set; }
+    public DateTime? DeletedAt { get; set; }
 
     // Only the ones that the project had on.
     public decimal? EstimateHours { get; set; }

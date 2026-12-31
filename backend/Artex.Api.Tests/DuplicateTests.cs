@@ -151,6 +151,24 @@ public class DuplicateTests(ArtexApp app) : JobTestBase(app)
     }
 
     [Fact]
+    public async Task Draft_that_a_person_removes_during_the_check_does_not_stop_the_job()
+    {
+        var (client, project, job, card) = await Start();
+        Answer(() =>
+        {
+            Task.Run(async () => await client.DeleteAsync($"/drafts/{(await Saved(project)).Drafts["Shop"].Id}")).Wait();
+            return Match(1, 1) + "," + Match(2, 2);
+        });
+
+        await Worker.RunNext(default);
+
+        Assert.Equal(("Done", null, 1), await State(client, job));
+        var (isChecked, drafts) = await Saved(project);
+        Assert.True(isChecked);
+        Assert.Equal(card, Assert.Single(drafts.Values).LooksLikeTaskId);
+    }
+
+    [Fact]
     public async Task Too_many_tasks_fail_without_a_call_and_keep_the_drafts()
     {
         Answer(() => Match(2, 2));

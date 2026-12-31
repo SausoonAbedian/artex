@@ -79,6 +79,8 @@ public class JobWorker(IServiceScopeFactory scopes, ILogger<JobWorker> log) : Ba
 
         // From here on nothing cancels: the answer is paid for. The job and what it found are saved together or not at all.
         await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+        // Without this, a person who edits the drafts at this moment could make the save fail, and the answer would be lost.
+        if (batch is not null) await Drafts.LockProject(db, batch.Id, CancellationToken.None);
         if (!await queue.Finish(job, null, CancellationToken.None)) return;
         if (batch is not null)
         {
