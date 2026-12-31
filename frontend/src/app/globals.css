@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@layer base {
+  h1 {
+    @apply text-2xl font-semibold;
+  }
+
+  h2 {
+    @apply text-lg font-semibold;
+  }
+
+  a {
+    @apply text-blue-700 underline;
+  }
+
+  button {
+    @apply cursor-pointer rounded border border-gray-500 px-3 py-1 hover:bg-gray-100;
+  }
+
+  input:not([type="checkbox"]),
+  select,
+  textarea {
+    @apply max-w-full rounded border border-gray-500 px-2 py-1;
+  }
+
+  summary {
+    @apply cursor-pointer;
+  }
+}
