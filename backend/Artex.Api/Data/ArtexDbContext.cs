@@ -9,6 +9,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
     public DbSet<User> Users => Set<User>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
+    public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     public DbSet<HistoryRow> History => Set<HistoryRow>();
     public DbSet<AiModel> AiModels => Set<AiModel>();
     public DbSet<AiSetting> AiSettings => Set<AiSetting>();
@@ -19,7 +20,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         var time = DateTime.UtcNow;
         foreach (var entry in ChangeTracker.Entries().ToList())
         {
-            var itemType = entry.Entity switch { Project => "project", TaskItem => "task", _ => null };
+            var itemType = entry.Entity switch { Project => "project", TaskItem => "task", TimeEntry => "time entry", _ => null };
             if (itemType is null || entry.State is not (EntityState.Added or EntityState.Modified)) continue;
             var isNew = entry.State == EntityState.Added;
             // One edit can also move the task: that makes two rows.
@@ -65,6 +66,12 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<TaskItem>().HasOne(t => t.Parent).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.AssignedTo).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.CreatedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
+
+        // A removed entry is only hidden.
+        modelBuilder.Entity<TimeEntry>().HasQueryFilter(e => e.DeletedAt == null && e.Task!.Project!.DeletedAt == null);
+        modelBuilder.Entity<TimeEntry>().Property(e => e.Hours).HasPrecision(4, 2);
+        modelBuilder.Entity<TimeEntry>().HasOne(e => e.Task).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<TimeEntry>().HasOne(e => e.User).WithMany().OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<HistoryRow>().HasOne(h => h.User).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<HistoryRow>().HasIndex(h => new { h.ItemId, h.Time });
