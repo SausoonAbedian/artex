@@ -99,6 +99,7 @@ api.MapProjects();
 api.MapTasks();
 api.MapDocuments();
 api.MapJobs();
+api.MapDrafts();
 api.MapTaskLinks();
 api.MapTimeEntries();
 
