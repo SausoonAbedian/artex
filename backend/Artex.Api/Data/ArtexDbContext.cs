@@ -44,6 +44,11 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
     {
         nameof(TaskItem.ParentId) => "moved",
         nameof(Project.DeletedAt) => "deleted",
+        nameof(TaskItem.Accepted) when property.CurrentValue is true => "accepted",
+        nameof(TaskItem.SupersededReason) or nameof(TaskItem.SupersededById) when property.CurrentValue is not null => "superseded",
+        // A new status can also take away the reason and the marks: that belongs to the same row.
+        nameof(TaskItem.Status) or nameof(TaskItem.CancelReason) or nameof(TaskItem.Accepted) or nameof(TaskItem.SupersededReason) or nameof(TaskItem.SupersededById) =>
+            property.EntityEntry.Entity is TaskItem { Status: TaskItemStatus.Cancelled } ? "cancelled" : "status changed",
         _ => "edited",
     };
 
@@ -63,6 +68,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
 
         modelBuilder.Entity<TaskItem>().HasOne(t => t.Project).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.Parent).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<TaskItem>().HasOne(t => t.SupersededBy).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.AssignedTo).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.CreatedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
 

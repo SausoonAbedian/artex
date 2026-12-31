@@ -9,6 +9,9 @@ public enum Priority { Low, Medium, High }
 [JsonConverter(typeof(JsonStringEnumConverter<Difficulty>))]
 public enum Difficulty { Easy, Medium, Hard }
 
+[JsonConverter(typeof(JsonStringEnumConverter<TaskItemStatus>))]
+public enum TaskItemStatus { New, InProgress, Closed, Obsolete, Cancelled }
+
 public class TaskItem
 {
     public Guid Id { get; set; }
@@ -20,6 +23,16 @@ public class TaskItem
     public required string Description { get; set; }
     public Guid? AssignedToId { get; set; }
     public User? AssignedTo { get; set; }
+
+    public TaskItemStatus Status { get; set; }
+    // Set exactly while the status is Cancelled.
+    public string? CancelReason { get; set; }
+    // A person checked the whole result of this parent task.
+    public bool Accepted { get; set; }
+    // Both are set on superseded work, which is always closed.
+    public string? SupersededReason { get; set; }
+    public Guid? SupersededById { get; set; }
+    public TaskItem? SupersededBy { get; set; }
 
     // Optional fields: they stay here when the project switches them off.
     public decimal? EstimateHours { get; set; }
