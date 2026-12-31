@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231070242_AddTimeEntries";
+    public override string LastMigrationId => "20261231070434_AddTimeEntries";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -170,8 +170,14 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
+                b.Property<bool>("Accepted")
+                    .HasColumnType("boolean");
+
                 b.Property<Guid?>("AssignedToId")
                     .HasColumnType("uuid");
+
+                b.Property<string>("CancelReason")
+                    .HasColumnType("text");
 
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
@@ -201,6 +207,15 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("ProjectId")
                     .HasColumnType("uuid");
 
+                b.Property<int>("Status")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("SupersededById")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("SupersededReason")
+                    .HasColumnType("text");
+
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasColumnType("text");
@@ -214,6 +229,8 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ParentId");
 
                 b.HasIndex("ProjectId");
+
+                b.HasIndex("SupersededById");
 
                 b.ToTable("Tasks");
             });
@@ -346,6 +363,11 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
+                b.HasOne("Artex.Api.Data.TaskItem", "SupersededBy")
+                    .WithMany()
+                    .HasForeignKey("SupersededById")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.Navigation("AssignedTo");
 
                 b.Navigation("CreatedBy");
@@ -353,6 +375,8 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Parent");
 
                 b.Navigation("Project");
+
+                b.Navigation("SupersededBy");
             });
 
         modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>

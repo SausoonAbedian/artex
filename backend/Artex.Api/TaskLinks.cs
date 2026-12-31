@@ -25,8 +25,7 @@ static class TaskLinks
             var other = await db.Tasks.Where(t => t.Id == input.TaskId && t.ProjectId == project.Id).Select(t => new TaskRef(t.Id, t.Title)).SingleOrDefaultAsync(cancel);
             if (other is null) return Problem(nameof(input.TaskId), "There is no such task in this project.");
             if (other.Id == id) return Problem(nameof(input.TaskId), "A task cannot link to itself.");
-            if (await db.TaskLinks.AnyAsync(l => l.Type == input.Type && ((l.FromTaskId == id && l.ToTaskId == other.Id)
-                || (l.Type == LinkType.RelatedTo && l.FromTaskId == other.Id && l.ToTaskId == id)), cancel))
+            if (await Exists(db, id, input.Type, other.Id, cancel))
             {
                 return Problem(nameof(input.TaskId), "These tasks already have this link.");
             }
@@ -54,6 +53,10 @@ static class TaskLinks
             return TypedResults.NoContent();
         });
     }
+
+    public static Task<bool> Exists(ArtexDbContext db, Guid fromId, LinkType type, Guid toId, CancellationToken cancel) =>
+        db.TaskLinks.AnyAsync(l => l.Type == type && ((l.FromTaskId == fromId && l.ToTaskId == toId)
+            || (l.Type == LinkType.RelatedTo && l.FromTaskId == toId && l.ToTaskId == fromId)), cancel);
 
     static ValidationProblem Problem(string field, string message) =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
