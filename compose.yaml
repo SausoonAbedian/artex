@@ -1,0 +1,25 @@
+# Development only. Staging and live use Azure.
+name: artex
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: artex
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set it}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+
+  blobs:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    ports:
+      # Not the usual 10000: another program on the development PC uses it.
+      - "127.0.0.1:10010:10000"
+    volumes:
+      - blobs:/data
+
+volumes:
+  db:
+  blobs:
