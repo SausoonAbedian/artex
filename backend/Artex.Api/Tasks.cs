@@ -171,6 +171,10 @@ static class Tasks
                 }
                 task.SupersededReason = input.Reason;
                 task.SupersededById = input.ReplacedById;
+                if (!await TaskLinks.Exists(db, id, LinkType.RelatedTo, input.ReplacedById, cancel))
+                {
+                    db.Add(new TaskLink { FromTaskId = id, ToTaskId = input.ReplacedById, Type = LinkType.RelatedTo });
+                }
                 return null;
             }, cancel));
 

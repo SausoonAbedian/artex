@@ -119,7 +119,47 @@ public class TaskStatusTests(ArtexApp app)
         task = await SetStatus(client, old, "Cancelled", "Duplicate").Read();
         Assert.Null(Text(task, "supersededReason"));
         Assert.Equal(JsonValueKind.Null, task.GetProperty("supersededBy").ValueKind);
-        Assert.Equal(["cancelled", "superseded", "status changed", "created"], (await History(client, old)).Select(h => Text(h, "action")));
+        Assert.Equal(["cancelled", "created", "linked", "status changed", "superseded"], (await History(client, old)).Select(h => Text(h, "action")).Order());
+    }
+
+    [Fact]
+    public async Task Superseded_task_is_linked_once_to_the_task_that_replaces_it()
+    {
+        var client = await app.SignIn();
+        var project = await Project(client);
+        var replacement = await Add(client, project, "Pay by link");
+        async Task<List<(string?, Guid)>> Links(Guid id) =>
+            [.. (await client.GetAsync($"/tasks/{id}").Read()).GetProperty("links").GetProperty("items").EnumerateArray().Select(l => (Text(l, "type"), l.GetProperty("task").Id()))];
+        async Task<Guid> Closed()
+        {
+            var id = await Add(client, project, "Pay by card");
+            await SetStatus(client, id, "Closed").Read();
+            return id;
+        }
+
+        var old = await Closed();
+        await Task.WhenAll(Supersede(client, old, replacement).Read(), Supersede(client, old, replacement).Read());
+        Assert.Equal([("RelatedTo", replacement)], await Links(old));
+        Assert.Equal([("RelatedTo", old)], await Links(replacement));
+        Assert.Equal(["created", "linked", "status changed", "superseded"], (await History(client, old)).Select(h => Text(h, "action")).Order());
+        Assert.Equal(["created", "linked"], (await History(client, replacement)).Select(h => Text(h, "action")).Order());
+
+        // A link that a person made before counts too, from either side; a blocked-by link does not.
+        foreach (var (type, fromOld, expected) in new[] { ("RelatedTo", true, 1), ("RelatedTo", false, 1), ("BlockedBy", true, 2) })
+        {
+            old = await Closed();
+            var (from, to) = fromOld ? (old, replacement) : (replacement, old);
+            await client.PostAsJsonAsync($"/tasks/{from}/links", new { type, taskId = to }).Read();
+            await Supersede(client, old, replacement).Read();
+            var links = await Links(old);
+            Assert.Equal(expected, links.Count);
+            Assert.Contains(("RelatedTo", replacement), links);
+        }
+
+        // A rejected call adds no link.
+        var open = await Add(client, project, "Open");
+        Assert.Equal(HttpStatusCode.BadRequest, (await Supersede(client, open, replacement)).StatusCode);
+        Assert.Empty(await Links(open));
     }
 
     [Fact]
