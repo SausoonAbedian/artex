@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Artex.Api.Data.Migrations;
 
 [DbContext(typeof(ArtexDbContext))]
-[Migration("20261231064012_AddProjects")]
-partial class _20261231064012_AddProjects
+[Migration("20261231064223_AddProjects")]
+partial class _20261231064223_AddProjects
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -24,6 +24,63 @@ partial class _20261231064012_AddProjects
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Artex.Api.Data.AiModel", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("AiModels");
+
+                b.HasData(
+                    new
+                    {
+                        Id = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e01"),
+                        Name = "claude-haiku-5-5"
+                    },
+                    new
+                    {
+                        Id = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e02"),
+                        Name = "claude-sonnet-5-6"
+                    });
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.AiSetting", b =>
+            {
+                b.Property<string>("Job")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("ModelId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Job");
+
+                b.HasIndex("ModelId");
+
+                b.ToTable("AiSettings");
+
+                b.HasData(
+                    new
+                    {
+                        Job = "RequirementsCheck",
+                        ModelId = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e01")
+                    },
+                    new
+                    {
+                        Job = "Drafting",
+                        ModelId = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e02")
+                    });
+            });
 
         modelBuilder.Entity("Artex.Api.Data.Project", b =>
             {
@@ -78,6 +135,15 @@ partial class _20261231064012_AddProjects
                 b.HasKey("ArkosUserId");
 
                 b.ToTable("Users");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.AiSetting", b =>
+            {
+                b.HasOne("Artex.Api.Data.AiModel", null)
+                    .WithMany()
+                    .HasForeignKey("ModelId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Artex.Api.Data.Project", b =>
