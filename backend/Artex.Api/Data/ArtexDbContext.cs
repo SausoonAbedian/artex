@@ -16,6 +16,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
     public DbSet<DraftTask> DraftTasks => Set<DraftTask>();
     public DbSet<DraftLink> DraftLinks => Set<DraftLink>();
     public DbSet<TaskLink> TaskLinks => Set<TaskLink>();
+    public DbSet<TaskSource> TaskSources => Set<TaskSource>();
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     public DbSet<HistoryRow> History => Set<HistoryRow>();
     public DbSet<AiModel> AiModels => Set<AiModel>();
@@ -64,6 +65,18 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
                 });
             }
         }
+        foreach (var source in ChangeTracker.Entries<TaskSource>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList())
+        {
+            History.Add(new()
+            {
+                UserId = userId,
+                Time = time,
+                ItemType = "task",
+                ItemId = source.TaskId,
+                Action = "source added",
+                NewValue = JsonSerializer.SerializeToElement(new { documentVersionId = source.DocumentVersionId, line = source.Line }),
+            });
+        }
         await SaveChangesAsync(cancel);
     }
 
@@ -75,6 +88,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         // "Try again" is all that a person can change on a job.
         _ when property.EntityEntry.Entity is Job => "retried",
         nameof(TaskItem.ParentId) => "moved",
+        nameof(DraftBatch.ApprovedById) or nameof(DraftBatch.ApprovedAt) => "approved",
         nameof(Project.DeletedAt) => "deleted",
         nameof(TaskItem.Accepted) when property.CurrentValue is true => "accepted",
         nameof(TaskItem.SupersededReason) or nameof(TaskItem.SupersededById) when property.CurrentValue is not null => "superseded",
@@ -128,6 +142,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<DraftBatch>().HasOne(b => b.Project).WithMany().OnDelete(DeleteBehavior.Restrict);
         // One to one, so the database refuses a second batch for the same file.
         modelBuilder.Entity<DraftBatch>().HasOne(b => b.DocumentVersion).WithOne(v => v.DraftBatch).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<DraftBatch>().HasOne(b => b.ApprovedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftTask>().HasOne(t => t.Batch).WithMany(b => b.Tasks).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftTask>().HasOne(t => t.Parent).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftTask>().HasOne(t => t.LooksLikeTask).WithMany().OnDelete(DeleteBehavior.Restrict);
@@ -139,6 +154,11 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<TaskLink>().HasOne(l => l.FromTask).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskLink>().HasOne(l => l.ToTask).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskLink>().HasIndex(l => new { l.FromTaskId, l.ToTaskId, l.Type }).IsUnique();
+
+        modelBuilder.Entity<TaskSource>().HasKey(s => new { s.TaskId, s.DocumentVersionId, s.Line });
+        modelBuilder.Entity<TaskSource>().HasQueryFilter(s => s.Task!.Project!.DeletedAt == null);
+        modelBuilder.Entity<TaskSource>().HasOne(s => s.Task).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<TaskSource>().HasOne(s => s.DocumentVersion).WithMany().OnDelete(DeleteBehavior.Restrict);
 
         // A removed entry is only hidden.
         modelBuilder.Entity<TimeEntry>().HasQueryFilter(e => e.DeletedAt == null && e.Task!.Project!.DeletedAt == null);

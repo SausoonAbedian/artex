@@ -17,7 +17,7 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231080603_AddRedo";
+    public override string LastMigrationId => "20261231081251_AddApproval";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -146,6 +146,12 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
+                b.Property<DateTime?>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ApprovedById")
+                    .HasColumnType("uuid");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -159,6 +165,8 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.HasKey("Id");
+
+                b.HasIndex("ApprovedById");
 
                 b.HasIndex("DocumentVersionId")
                     .IsUnique();
@@ -491,6 +499,24 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("TaskLinks");
             });
 
+        modelBuilder.Entity("Artex.Api.Data.TaskSource", b =>
+            {
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DocumentVersionId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Line")
+                    .HasColumnType("integer");
+
+                b.HasKey("TaskId", "DocumentVersionId", "Line");
+
+                b.HasIndex("DocumentVersionId");
+
+                b.ToTable("TaskSources");
+            });
+
         modelBuilder.Entity("Artex.Api.Data.TimeEntry", b =>
             {
                 b.Property<Guid>("Id")
@@ -580,6 +606,11 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Artex.Api.Data.DraftBatch", b =>
             {
+                b.HasOne("Artex.Api.Data.User", "ApprovedBy")
+                    .WithMany()
+                    .HasForeignKey("ApprovedById")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Artex.Api.Data.DocumentVersion", "DocumentVersion")
                     .WithOne("DraftBatch")
                     .HasForeignKey("Artex.Api.Data.DraftBatch", "DocumentVersionId")
@@ -591,6 +622,8 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("ProjectId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.Navigation("ApprovedBy");
 
                 b.Navigation("DocumentVersion");
 
@@ -744,6 +777,25 @@ partial class ArtexDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("FromTask");
 
                 b.Navigation("ToTask");
+            });
+
+        modelBuilder.Entity("Artex.Api.Data.TaskSource", b =>
+            {
+                b.HasOne("Artex.Api.Data.DocumentVersion", "DocumentVersion")
+                    .WithMany()
+                    .HasForeignKey("DocumentVersionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.TaskItem", "Task")
+                    .WithMany()
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("DocumentVersion");
+
+                b.Navigation("Task");
             });
 
         modelBuilder.Entity("Artex.Api.Data.TimeEntry", b =>
