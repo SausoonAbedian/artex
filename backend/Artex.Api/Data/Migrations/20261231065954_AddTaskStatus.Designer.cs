@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Artex.Api.Data.Migrations;
 
 [DbContext(typeof(ArtexDbContext))]
-[Migration("20261231070253_AddDocuments")]
-partial class _20261231070253_AddDocuments
+[Migration("20261231065954_AddTaskStatus")]
+partial class _20261231065954_AddTaskStatus
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -81,61 +81,6 @@ partial class _20261231070253_AddDocuments
                         Job = "Drafting",
                         ModelId = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e02")
                     });
-            });
-
-        modelBuilder.Entity("Artex.Api.Data.Document", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<Guid>("ProjectId")
-                    .HasColumnType("uuid");
-
-                b.HasKey("Id");
-
-                b.HasIndex("ProjectId");
-
-                b.ToTable("Documents");
-            });
-
-        modelBuilder.Entity("Artex.Api.Data.DocumentVersion", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("DocumentId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("FileName")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<int>("FileType")
-                    .HasColumnType("integer");
-
-                b.Property<int>("Number")
-                    .HasColumnType("integer");
-
-                b.Property<DateTime>("UploadedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("UploadedById")
-                    .HasColumnType("uuid");
-
-                b.HasKey("Id");
-
-                b.HasIndex("UploadedById");
-
-                b.HasIndex("DocumentId", "Number")
-                    .IsUnique();
-
-                b.ToTable("DocumentVersions");
             });
 
         modelBuilder.Entity("Artex.Api.Data.HistoryRow", b =>
@@ -223,8 +168,14 @@ partial class _20261231070253_AddDocuments
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
+                b.Property<bool>("Accepted")
+                    .HasColumnType("boolean");
+
                 b.Property<Guid?>("AssignedToId")
                     .HasColumnType("uuid");
+
+                b.Property<string>("CancelReason")
+                    .HasColumnType("text");
 
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
@@ -254,6 +205,15 @@ partial class _20261231070253_AddDocuments
                 b.Property<Guid>("ProjectId")
                     .HasColumnType("uuid");
 
+                b.Property<int>("Status")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("SupersededById")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("SupersededReason")
+                    .HasColumnType("text");
+
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasColumnType("text");
@@ -267,6 +227,8 @@ partial class _20261231070253_AddDocuments
                 b.HasIndex("ParentId");
 
                 b.HasIndex("ProjectId");
+
+                b.HasIndex("SupersededById");
 
                 b.ToTable("Tasks");
             });
@@ -319,36 +281,6 @@ partial class _20261231070253_AddDocuments
                     .IsRequired();
             });
 
-        modelBuilder.Entity("Artex.Api.Data.Document", b =>
-            {
-                b.HasOne("Artex.Api.Data.Project", "Project")
-                    .WithMany()
-                    .HasForeignKey("ProjectId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
-                b.Navigation("Project");
-            });
-
-        modelBuilder.Entity("Artex.Api.Data.DocumentVersion", b =>
-            {
-                b.HasOne("Artex.Api.Data.Document", "Document")
-                    .WithMany("Versions")
-                    .HasForeignKey("DocumentId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
-                b.HasOne("Artex.Api.Data.User", "UploadedBy")
-                    .WithMany()
-                    .HasForeignKey("UploadedById")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
-                b.Navigation("Document");
-
-                b.Navigation("UploadedBy");
-            });
-
         modelBuilder.Entity("Artex.Api.Data.HistoryRow", b =>
             {
                 b.HasOne("Artex.Api.Data.User", "User")
@@ -395,6 +327,11 @@ partial class _20261231070253_AddDocuments
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
+                b.HasOne("Artex.Api.Data.TaskItem", "SupersededBy")
+                    .WithMany()
+                    .HasForeignKey("SupersededById")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.Navigation("AssignedTo");
 
                 b.Navigation("CreatedBy");
@@ -402,6 +339,8 @@ partial class _20261231070253_AddDocuments
                 b.Navigation("Parent");
 
                 b.Navigation("Project");
+
+                b.Navigation("SupersededBy");
             });
 
         modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>
@@ -421,11 +360,6 @@ partial class _20261231070253_AddDocuments
                 b.Navigation("FromTask");
 
                 b.Navigation("ToTask");
-            });
-
-        modelBuilder.Entity("Artex.Api.Data.Document", b =>
-            {
-                b.Navigation("Versions");
             });
 #pragma warning restore 612, 618
     }
