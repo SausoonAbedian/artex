@@ -1,9 +1,13 @@
 using System.Diagnostics;
 using Artex.Api.Data;
+using Artex.Api.Documents;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Scalar.AspNetCore;
+
+// DocumentText starts this program a second time to read an untrusted file.
+if (args is [DocumentTextWorker.Argument, var documentType]) Environment.Exit(DocumentTextWorker.Run(documentType));
 
 var builder = WebApplication.CreateBuilder(args);
 
