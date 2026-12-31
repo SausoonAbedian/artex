@@ -80,6 +80,17 @@ public record TaskView(
     public required Page<LinkView> Links { get; init; }
 }
 
+// A task in a list: without the description, which can be long.
+public record TaskRow(
+    Guid Id, Guid? ParentId, string Title, UserRef? AssignedTo,
+    TaskItemStatus Status, string? CancelReason, bool Accepted, bool Superseded,
+    decimal? EstimateHours, DateOnly? Deadline, Priority? Priority, Difficulty? Difficulty);
+
+public record TaskFilter(
+    [EnumDataType(typeof(TaskItemStatus))] TaskItemStatus? Status = null,
+    [PlainText, StringLength(500)] string? CancelReason = null,
+    Guid? AssignedToId = null);
+
 public record HistoryView(Guid Id, UserRef User, DateTime Time, string Action, JsonElement? OldValue, JsonElement NewValue);
 
 static class Tasks
@@ -97,8 +108,29 @@ static class Tasks
         new(t.CreatedBy!.ArkosUserId, t.CreatedBy.DisplayName), t.CreatedAt,
         t.Project.TimeSpentOn ? 0 : null) { Children = null!, Links = null! }; // Find adds these two and the hours.
 
+    static readonly Expression<Func<TaskItem, TaskRow>> Row = t => new(
+        t.Id, t.ParentId, t.Title,
+        t.AssignedTo == null ? null : new(t.AssignedTo.ArkosUserId, t.AssignedTo.DisplayName),
+        t.Status, t.CancelReason, t.Accepted, t.SupersededReason != null,
+        t.Project!.EstimateOn ? t.EstimateHours : null,
+        t.Project.DeadlineOn ? t.Deadline : null,
+        t.Project.PriorityOn ? t.Priority : null,
+        t.Project.DifficultyOn ? t.Difficulty : null);
+
     public static void MapTasks(this IEndpointRouteBuilder api)
     {
+        api.MapGet("/projects/{id:guid}/tasks", async Task<Results<Ok<Page<TaskRow>>, NotFound>> (Guid id, [AsParameters] TaskFilter filter, [AsParameters] PageQuery page, ArtexDbContext db, CancellationToken cancel) =>
+        {
+            if (!await db.Projects.AnyAsync(p => p.Id == id, cancel)) return TypedResults.NotFound();
+            var tasks = db.Tasks.Where(t => t.ProjectId == id);
+            if (filter.Status is { } status) tasks = tasks.Where(t => t.Status == status);
+            // Part of the reason is enough: "scope change" also finds "Scope change, doc version 2".
+            if (filter.CancelReason is { } reason) tasks = tasks.Where(t => t.CancelReason!.ToLower().Contains(reason.ToLower()));
+            if (filter.AssignedToId is { } person) tasks = tasks.Where(t => t.AssignedToId == person);
+            // The IDs are version 7, so this is oldest first.
+            return TypedResults.Ok(await tasks.OrderBy(t => t.Id).Select(Row).ToPage(page, cancel));
+        });
+
         api.MapPost("/projects/{id:guid}/tasks", async Task<Results<Created<TaskView>, NotFound, ValidationProblem>> (Guid id, NewTask input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
             if (await db.Projects.SingleOrDefaultAsync(p => p.Id == id, cancel) is not { } project) return TypedResults.NotFound();
