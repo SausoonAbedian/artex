@@ -3,6 +3,7 @@ using Artex.Api.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +24,8 @@ builder.Services.AddAuthorizationBuilder()
 builder.Services.AddProblemDetails();
 // In Development a bad request throws by default, and the logged exception quotes the value the client sent.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+builder.Services.AddOpenApi();
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
@@ -44,6 +47,14 @@ app.Use(async (context, next) =>
         }
     }
 });
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi().AllowAnonymous();
+    // Off by choice: Scalar's toolbar with its advert, its AI chat and its telemetry.
+    app.MapScalarApiReference(options => options.HideDeveloperTools().DisableAgent().DisableTelemetry())
+        .AllowAnonymous();
+}
 
 app.MapGet("/", () => "Hello World!").AllowAnonymous();
 if (devKey is not null) app.MapDevLogin(devKey);
