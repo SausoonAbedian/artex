@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Fragment } from "react";
 import { api, changes, getAll, type Project, type TaskRow } from "@/lib/api";
 import { useLoad } from "@/lib/use-load";
+import { Alert } from "./alert";
 import { ProjectFields, readProject } from "./project-fields";
 import { SendForm } from "./send-form";
 import { TaskOptions, TaskTree } from "./task-tree";
@@ -14,12 +15,7 @@ export function ProjectView({ id }: { id: string }) {
     const [project, tasks] = await Promise.all([api<Project>(`/projects/${id}`), getAll<TaskRow>(`/projects/${id}/tasks`)]);
     return { project, tasks };
   });
-  const problem = (
-    <p role="alert" className="text-red-700 empty:hidden">
-      {error}
-    </p>
-  );
-  if (!data) return error ? problem : <p>Loading…</p>;
+  if (!data) return error ? <Alert>{error}</Alert> : <p>Loading…</p>;
   const { project, tasks } = data;
 
   async function remove() {
@@ -31,7 +27,7 @@ export function ProjectView({ id }: { id: string }) {
   return (
     <>
       <h1>{project.name}</h1>
-      {problem}
+      <Alert>{error}</Alert>
       <details>
         <summary>Project settings</summary>
         <div className="space-y-3 py-3">

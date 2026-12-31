@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { api, getAll, type Project } from "@/lib/api";
 import { useLoad } from "@/lib/use-load";
+import { Alert } from "./alert";
 import { ProjectFields, readProject } from "./project-fields";
 import { SendForm } from "./send-form";
 
@@ -11,9 +12,7 @@ export function Projects() {
   return (
     <>
       <h1>Projects</h1>
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      <Alert>{error}</Alert>
       {projects ? (
         <ul className="space-y-2">
           {projects.map((project) => (

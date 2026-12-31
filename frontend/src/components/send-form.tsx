@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { Alert } from "./alert";
 
 type Props = {
   send: (form: FormData) => Promise<unknown>;
@@ -35,9 +36,7 @@ export function SendForm({ send, onSent, clear, className = "flex flex-wrap item
   return (
     <form onSubmit={submit} aria-busy={busy} className={className}>
       {children}
-      <p role="alert" className="text-red-700 empty:hidden">
-        {error}
-      </p>
+      <Alert>{error}</Alert>
     </form>
   );
 }
