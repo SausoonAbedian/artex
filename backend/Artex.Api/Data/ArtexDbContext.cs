@@ -121,6 +121,7 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<DraftBatch>().HasOne(b => b.DocumentVersion).WithOne(v => v.DraftBatch).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftTask>().HasOne(t => t.Batch).WithMany(b => b.Tasks).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftTask>().HasOne(t => t.Parent).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<DraftTask>().HasOne(t => t.LooksLikeTask).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftLink>().HasOne(l => l.FromDraft).WithMany(t => t.Links).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftLink>().HasOne(l => l.ToDraft).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<DraftLink>().HasIndex(l => new { l.FromDraftId, l.ToDraftId, l.Type }).IsUnique();
