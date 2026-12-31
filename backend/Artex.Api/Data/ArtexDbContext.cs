@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace Artex.Api.Data;
 
@@ -7,8 +9,46 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
     public DbSet<User> Users => Set<User>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
+    public DbSet<HistoryRow> History => Set<HistoryRow>();
     public DbSet<AiModel> AiModels => Set<AiModel>();
     public DbSet<AiSetting> AiSettings => Set<AiSetting>();
+
+    // Saves the changes together with their history rows, so there is never one without the other.
+    public async Task SaveWithHistory(Guid userId, CancellationToken cancel)
+    {
+        var time = DateTime.UtcNow;
+        foreach (var entry in ChangeTracker.Entries().ToList())
+        {
+            var itemType = entry.Entity switch { Project => "project", TaskItem => "task", _ => null };
+            if (itemType is null || entry.State is not (EntityState.Added or EntityState.Modified)) continue;
+            var isNew = entry.State == EntityState.Added;
+            // One edit can also move the task: that makes two rows.
+            foreach (var change in entry.Properties.Where(p => isNew ? p.CurrentValue is not null : p.IsModified).GroupBy(p => isNew ? "created" : ActionOf(p)))
+            {
+                History.Add(new()
+                {
+                    UserId = userId,
+                    Time = time,
+                    ItemType = itemType,
+                    ItemId = (Guid)entry.Property("Id").CurrentValue!,
+                    Action = change.Key,
+                    OldValue = isNew ? null : ToJson(change, p => p.OriginalValue),
+                    NewValue = ToJson(change, p => p.CurrentValue),
+                });
+            }
+        }
+        await SaveChangesAsync(cancel);
+    }
+
+    static string ActionOf(PropertyEntry property) => property.Metadata.Name switch
+    {
+        nameof(TaskItem.ParentId) => "moved",
+        nameof(Project.DeletedAt) => "deleted",
+        _ => "edited",
+    };
+
+    static JsonElement ToJson(IEnumerable<PropertyEntry> properties, Func<PropertyEntry, object?> value) =>
+        JsonSerializer.SerializeToElement(properties.ToDictionary(p => JsonNamingPolicy.CamelCase.ConvertName(p.Metadata.Name), value));
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -25,6 +65,9 @@ public class ArtexDbContext(DbContextOptions<ArtexDbContext> options) : DbContex
         modelBuilder.Entity<TaskItem>().HasOne(t => t.Parent).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.AssignedTo).WithMany().OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TaskItem>().HasOne(t => t.CreatedBy).WithMany().OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<HistoryRow>().HasOne(h => h.User).WithMany().OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<HistoryRow>().HasIndex(h => new { h.ItemId, h.Time });
 
         var haiku = new AiModel { Id = new("019b7281-6c00-7a51-9c1e-5d0b6f3a2e01"), Name = "claude-haiku-5-5" };
         var sonnet = new AiModel { Id = new("019b7281-6c00-7a51-9c1e-5d0b6f3a2e02"), Name = "claude-sonnet-5-6" };

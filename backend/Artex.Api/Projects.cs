@@ -48,31 +48,39 @@ static class Projects
                 CreatedAt = DateTime.UtcNow,
             };
             db.Add(project);
-            await db.SaveChangesAsync(cancel);
+            await db.SaveWithHistory(user.Id(), cancel);
             return TypedResults.Created($"/projects/{project.Id}", await Find(db, project.Id, cancel));
         });
 
-        api.MapPatch("/projects/{id:guid}", async Task<Results<Ok<ProjectView>, NotFound>> (Guid id, ProjectEdit input, ArtexDbContext db, CancellationToken cancel) =>
+        api.MapPatch("/projects/{id:guid}", async Task<Results<Ok<ProjectView>, NotFound>> (Guid id, ProjectEdit input, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
-            if (await db.Projects.SingleOrDefaultAsync(p => p.Id == id, cancel) is not { } project) return TypedResults.NotFound();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+            if (await Lock(db, id, cancel) is not { } project) return TypedResults.NotFound();
             project.Name = input.Name ?? project.Name;
             project.EstimateOn = input.EstimateOn ?? project.EstimateOn;
             project.DeadlineOn = input.DeadlineOn ?? project.DeadlineOn;
             project.PriorityOn = input.PriorityOn ?? project.PriorityOn;
             project.TimeSpentOn = input.TimeSpentOn ?? project.TimeSpentOn;
             project.DifficultyOn = input.DifficultyOn ?? project.DifficultyOn;
-            await db.SaveChangesAsync(cancel);
+            await db.SaveWithHistory(user.Id(), cancel);
+            await transaction.CommitAsync(cancel);
             return TypedResults.Ok(await Find(db, id, cancel));
         });
 
-        api.MapDelete("/projects/{id:guid}", async Task<Results<NoContent, NotFound>> (Guid id, ArtexDbContext db, CancellationToken cancel) =>
+        api.MapDelete("/projects/{id:guid}", async Task<Results<NoContent, NotFound>> (Guid id, ClaimsPrincipal user, ArtexDbContext db, CancellationToken cancel) =>
         {
-            if (await db.Projects.SingleOrDefaultAsync(p => p.Id == id, cancel) is not { } project) return TypedResults.NotFound();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+            if (await Lock(db, id, cancel) is not { } project) return TypedResults.NotFound();
             project.DeletedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync(cancel);
+            await db.SaveWithHistory(user.Id(), cancel);
+            await transaction.CommitAsync(cancel);
             return TypedResults.NoContent();
         });
     }
+
+    // Two changes at once wait for each other, so that the history holds the right old value.
+    static Task<Project?> Lock(ArtexDbContext db, Guid id, CancellationToken cancel) =>
+        db.Projects.FromSql($"""SELECT * FROM "Projects" WHERE "Id" = {id} FOR NO KEY UPDATE""").SingleOrDefaultAsync(cancel);
 
     static Task<ProjectView?> Find(ArtexDbContext db, Guid id, CancellationToken cancel) =>
         db.Projects.Where(p => p.Id == id).Select(View).SingleOrDefaultAsync(cancel);
