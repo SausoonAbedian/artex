@@ -86,5 +86,6 @@ var api = app.MapGroup("").AddEndpointFilter(CurrentUser.Save);
 api.MapProjects();
 api.MapTasks();
 api.MapDocuments();
+api.MapTaskLinks();
 
 app.Run();

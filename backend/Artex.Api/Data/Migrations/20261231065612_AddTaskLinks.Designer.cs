@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Artex.Api.Data.Migrations;
 
 [DbContext(typeof(ArtexDbContext))]
-[Migration("20261231065655_AddDocuments")]
-partial class _20261231065655_AddDocuments
+[Migration("20261231065612_AddTaskLinks")]
+partial class _20261231065612_AddTaskLinks
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -81,61 +81,6 @@ partial class _20261231065655_AddDocuments
                         Job = "Drafting",
                         ModelId = new Guid("019b7281-6c00-7a51-9c1e-5d0b6f3a2e02")
                     });
-            });
-
-        modelBuilder.Entity("Artex.Api.Data.Document", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<Guid>("ProjectId")
-                    .HasColumnType("uuid");
-
-                b.HasKey("Id");
-
-                b.HasIndex("ProjectId");
-
-                b.ToTable("Documents");
-            });
-
-        modelBuilder.Entity("Artex.Api.Data.DocumentVersion", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("DocumentId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("FileName")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<int>("FileType")
-                    .HasColumnType("integer");
-
-                b.Property<int>("Number")
-                    .HasColumnType("integer");
-
-                b.Property<DateTime>("UploadedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("UploadedById")
-                    .HasColumnType("uuid");
-
-                b.HasKey("Id");
-
-                b.HasIndex("UploadedById");
-
-                b.HasIndex("DocumentId", "Number")
-                    .IsUnique();
-
-                b.ToTable("DocumentVersions");
             });
 
         modelBuilder.Entity("Artex.Api.Data.HistoryRow", b =>
@@ -271,6 +216,31 @@ partial class _20261231065655_AddDocuments
                 b.ToTable("Tasks");
             });
 
+        modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("FromTaskId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ToTaskId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Type")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ToTaskId");
+
+                b.HasIndex("FromTaskId", "ToTaskId", "Type")
+                    .IsUnique();
+
+                b.ToTable("TaskLinks");
+            });
+
         modelBuilder.Entity("Artex.Api.Data.User", b =>
             {
                 b.Property<Guid>("ArkosUserId")
@@ -292,36 +262,6 @@ partial class _20261231065655_AddDocuments
                     .HasForeignKey("ModelId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
-            });
-
-        modelBuilder.Entity("Artex.Api.Data.Document", b =>
-            {
-                b.HasOne("Artex.Api.Data.Project", "Project")
-                    .WithMany()
-                    .HasForeignKey("ProjectId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
-                b.Navigation("Project");
-            });
-
-        modelBuilder.Entity("Artex.Api.Data.DocumentVersion", b =>
-            {
-                b.HasOne("Artex.Api.Data.Document", "Document")
-                    .WithMany("Versions")
-                    .HasForeignKey("DocumentId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
-                b.HasOne("Artex.Api.Data.User", "UploadedBy")
-                    .WithMany()
-                    .HasForeignKey("UploadedById")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
-                b.Navigation("Document");
-
-                b.Navigation("UploadedBy");
             });
 
         modelBuilder.Entity("Artex.Api.Data.HistoryRow", b =>
@@ -379,9 +319,23 @@ partial class _20261231065655_AddDocuments
                 b.Navigation("Project");
             });
 
-        modelBuilder.Entity("Artex.Api.Data.Document", b =>
+        modelBuilder.Entity("Artex.Api.Data.TaskLink", b =>
             {
-                b.Navigation("Versions");
+                b.HasOne("Artex.Api.Data.TaskItem", "FromTask")
+                    .WithMany()
+                    .HasForeignKey("FromTaskId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Artex.Api.Data.TaskItem", "ToTask")
+                    .WithMany()
+                    .HasForeignKey("ToTaskId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("FromTask");
+
+                b.Navigation("ToTask");
             });
 #pragma warning restore 612, 618
     }
